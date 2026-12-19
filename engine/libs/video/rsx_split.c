@@ -474,6 +474,12 @@ static void sp_exec(const u8* p, rsx_dispatch* e)
     }
 }
 
+/* (Dead Souls) PS3_RSX_CAP / PS3_RSX_REPLAY, below */
+static int cap_on_(void);
+static void cap_after(const u8* p, const rsx_dispatch* e);
+static void cap_exec_idle(void);
+static void cap_init(void);
+
 static DWORD WINAPI sp_exec_thread(LPVOID arg)
 {
     (void)arg;
@@ -486,6 +492,7 @@ static DWORD WINAPI sp_exec_thread(LPVOID arg)
     u64 r = (u64)s_sp_r;
     const u64 spin = s_sp.ticks_us * 30u;
     s_sp_wake_tgt = rsx_tc(TC_SPWAKE);
+    const int cap_on = cap_on_();
     for (;;) {
         u64 w = (u64)__atomic_load_n(&s_sp_w, __ATOMIC_ACQUIRE);
         if (w == r) {                             /* idle: spin a little, then sleep until published */
@@ -512,6 +519,7 @@ static DWORD WINAPI sp_exec_thread(LPVOID arg)
             const sp_hdr h = *(const sp_hdr*)p;
             sp_exec(p, e);
             r += h.size;
+            if (cap_on) cap_after(p, e);
             if (h.type == SP_EVENT && h.kind == EV_END) {   /* a draw done: the walker may be waiting on it */
                 if (s_sp_wake_tgt > 0) {
                     /* (track C) PS3_RSX_SPWAKE: a full barrier (the walker raises s_sp_await, then
@@ -527,6 +535,7 @@ static DWORD WINAPI sp_exec_thread(LPVOID arg)
                 }
             }
         }
+        cap_exec_idle();
         InterlockedExchange64(&s_sp_r, (LONG64)r);   /* full barrier: before the walker's flag is read */
         if (s_sp_await) { rsx_tc_count(TCC_WAKES, 1); WakeByAddressSingle((PVOID)&s_sp_r); }
     }
@@ -608,6 +617,7 @@ static int sp_init(void)
     }
     s_sp_w = s_sp_r = 0;
     s_sp.wl = s_sp.rc = s_sp.pub = s_sp.label_pos = 0;
+    cap_init();   /* (Dead Souls) PS3_RSX_CAP: before the exec thread reads it */
     s_sp.thread = CreateThread(NULL, 0, sp_exec_thread, NULL, 0, NULL);
     if (!s_sp.thread) goto fail;
     SetThreadPriority(s_sp.thread, GetThreadPriority(GetCurrentThread()));
@@ -673,6 +683,16 @@ void rsx_split_release(void)
 void rsx_split_burst(u32 method, int incr, const u32* be_words, u32 count)
 {
     rsx_dispatch_burst(s_sp.a, method & 0x1FFCu, incr, be_words, count);
+}
+
+/* (Dead Souls, PC port) one draw run straight to the walker's sinks: what VB_INDEX_BATCH / VB_VERTEX_BATCH
+ * words do (rsx_dispatch.c), without the 256-element limit of a word */
+void rsx_split_draw_run(int indexed, u32 first, u32 count)
+{
+    rsx_dispatch* a = s_sp.a;
+    a->pair_packets++;
+    if (indexed) { if (a->sink.draw_index_array) a->sink.draw_index_array(a->sink.user, a, first, count); }
+    else if (a->sink.draw_arrays) a->sink.draw_arrays(a->sink.user, a, first, count);
 }
 
 void rsx_split_method(u32 method, u32 arg)
@@ -766,6 +786,403 @@ void rsx_split_sync(void)
     sp_wait_r(s_sp.wl);
 }
 
+
+/* ---- (Dead Souls 2026-12-19) PS3_RSX_CAP / PS3_RSX_REPLAY: one frame, recorded and drawn again -----
+ *
+ * Capture (PS3_RSX_CAP=<dir>, on the exec thread): everything the draw engine consumes for a frame is
+ * this ring's records, so a frame is (a) the engine's dispatcher state at its start (regs / vp /
+ * constants and the scalars), (b) its records, flip to flip, and (c) the guest memory the RSX can read
+ * at its end (local memory and every IO-mapped range) plus the gcm state (IO map, display buffers,
+ * tiles). Whenever a frame has more draws than PS3_RSX_CAP_MIN (default 1500) and 15% more than the
+ * best one so far (at most once every PS3_RSX_CAP_GAP s, default 20), it is written to
+ * <dir>/cap_<k>/ (k rotates over PS3_RSX_CAP_KEEP, default 3): frame.bin, mem.bin and live.ppm (the
+ * presented image). PS3_RSX_CAP_AFTER=<flips>: none before. Each capture stalls the game for the memory write (~0.5 GB).
+ *
+ * Replay (PS3_RSX_REPLAY=<dir>/cap_<k>, on the frame clock thread, from inside the FIFO drain once the
+ * game has flipped PS3_RSX_REPLAY_AFTER times, default 600): the game is left waiting, and the frame
+ * is pushed through the ring PS3_RSX_REPLAY_N times (default 20) -- memory and the start state put back
+ * before each, the generation counters moved on as a new frame's would be -- then presented. Per
+ * iteration: the exec thread's wall and CPU time, the present, the process CPU. The last present goes
+ * to <dir>/replay.ppm. Then the process exits. */
+#ifndef _WIN32
+#include <sys/uio.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <time.h>
+#endif
+u32 cellGcm_flip_request_count(void);
+size_t gcm_cap_state_size(void);
+void gcm_cap_state_save(void* out);
+int gcm_cap_state_load(const void* in);
+int gcm_cap_regions(u32* ea, u32* size, int max);
+size_t gcm_cap_2d_size(void);
+void gcm_cap_2d_save(void* out);
+void gcm_cap_2d_load(const void* in);
+void rsx_vulkan_backend_dump_next(const char* path);
+void rsx_vulkan_backend_present(void);
+u32 rsx_draw_engine_last_flip_buffer(void);
+void rsx_draw_engine_set_last_flip_buffer(u32 id);
+int rsx_draw_engine_cap_write_back_all(void);
+void rsx_draw_engine_drop_surfaces(void);
+extern uint8_t* vm_base;
+
+#define CAP_MAGIC 0x43525344u   /* "DSRC" */
+#define CAP_VER   3u
+#define CAP_STATE_BYTES ((size_t)RSX_DSP_BLK_COUNT * RSX_DSP_BLK_BYTES)
+typedef struct { u32 current_primitive, in_begin_end, pair_packets, vp_gen, const_gen, tgen, mgen, flip_buffer; } cap_scal;
+typedef struct { u32 magic, ver, draws, nregions; u64 rec_bytes, state_bytes, gcm_bytes, mem_bytes; } cap_hdr;
+
+static struct {
+    int on;
+    const char* dir;
+    u32 min_draws, gap_s, keep, written, after;
+    u8* start;          /* the engine's regs/vp/constants at the frame's start */
+    u8* g2d;            /* the 2D engines' registers then */
+    cap_scal sc;
+    u8* buf; size_t len, cap;
+    u32 draws, best, overflow;
+    unsigned long long last_ms;
+    u32 boundaries;
+} s_cap;
+static volatile LONG64 s_sp_exec_cpu_ns;   /* the exec thread's CPU time, as of its last idle (replay) */
+static int s_replay_on;
+
+static unsigned long long cap_now_ms(void)
+{
+#ifdef _WIN32
+    return GetTickCount64();
+#else
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (unsigned long long)t.tv_sec * 1000ull + (unsigned long long)t.tv_nsec / 1000000ull;
+#endif
+}
+static u64 cap_thread_cpu_ns(void)
+{
+#ifdef _WIN32
+    FILETIME a, b, k, u; GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u);
+    return ((((u64)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((u64)u.dwHighDateTime << 32) | u.dwLowDateTime)) * 100u;
+#else
+    struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec;
+#endif
+}
+static u64 cap_process_cpu_ns(void)
+{
+#ifdef _WIN32
+    FILETIME a, b, k, u; GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u);
+    return ((((u64)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((u64)u.dwHighDateTime << 32) | u.dwLowDateTime)) * 100u;
+#else
+    struct rusage r; getrusage(RUSAGE_SELF, &r);
+    return ((u64)r.ru_utime.tv_sec + (u64)r.ru_stime.tv_sec) * 1000000000ull + ((u64)r.ru_utime.tv_usec + (u64)r.ru_stime.tv_usec) * 1000ull;
+#endif
+}
+static u64 cap_wall_ns(void)
+{
+#ifdef _WIN32
+    LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c);
+    return (u64)((double)c.QuadPart * 1e9 / (double)f.QuadPart);
+#else
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec;
+#endif
+}
+
+/* `n` bytes of guest memory at `ea` into `out`; pages the process cannot read come back as zeros.
+ * Returns the bytes that could not be read. */
+static size_t cap_read_guest(u8* out, u32 ea, size_t n)
+{
+    size_t bad = 0;
+    for (size_t o = 0; o < n; o += 1u << 16) {
+        const size_t c = n - o < (1u << 16) ? n - o : (1u << 16);
+        const u8* src = vm_base + (size_t)ea + o;
+#ifdef _WIN32
+        MEMORY_BASIC_INFORMATION mi;
+        if (VirtualQuery(src, &mi, sizeof mi) && mi.State == MEM_COMMIT && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) memcpy(out + o, src, c);
+        else { memset(out + o, 0, c); bad += c; }
+#else
+        struct iovec l = { out + o, c }, r = { (void*)src, c };
+        if (process_vm_readv(getpid(), &l, 1, &r, 1, 0) != (ssize_t)c) { memset(out + o, 0, c); bad += c; }
+#endif
+    }
+    return bad;
+}
+
+static void cap_frame_start(const rsx_dispatch* e)
+{
+    memcpy(s_cap.start, e->regs, CAP_STATE_BYTES);
+    s_cap.sc.current_primitive = e->current_primitive; s_cap.sc.in_begin_end = (u32)e->in_begin_end;
+    s_cap.sc.pair_packets = e->pair_packets; s_cap.sc.vp_gen = e->vp_gen; s_cap.sc.const_gen = e->const_gen;
+    s_cap.sc.tgen = g_rsx_dsp_tex_gen; s_cap.sc.mgen = g_rsx_dsp_misc_gen; s_cap.sc.flip_buffer = 0;
+    gcm_cap_2d_save(s_cap.g2d);
+    s_cap.len = 0; s_cap.draws = 0; s_cap.overflow = 0;
+}
+
+static void cap_write(void)
+{
+    char d[1024], f[1100], t[1100];
+    const u32 k = s_cap.written % s_cap.keep;
+    snprintf(d, sizeof d, "%s/cap_%u", s_cap.dir, k);
+#ifdef _WIN32
+    CreateDirectoryA(s_cap.dir, NULL); CreateDirectoryA(d, NULL);
+#else
+    mkdir(s_cap.dir, 0755); mkdir(d, 0755);
+#endif
+    const u64 t0 = cap_wall_ns();
+    /* NOT by default: writing every tracked target back into guest memory overwrote live game data (a stale
+     * target over memory the title had reused: vertex buffers -> the yellow ground, 2026-12-19). PS3_RSX_CAP_WB=1 */
+    static int wbon = -1; if (wbon < 0) { const char* e = getenv("PS3_RSX_CAP_WB"); wbon = e && *e == '1'; }
+    const int wb = wbon ? rsx_draw_engine_cap_write_back_all() : 0;
+    u32 ea[64], sz[64];
+    const int nr = gcm_cap_regions(ea, sz, 64);
+    const size_t gb = gcm_cap_state_size() + gcm_cap_2d_size();
+    u8* g = (u8*)malloc(gb);
+    if (!g) return;
+    gcm_cap_state_save(g);
+    memcpy(g + gcm_cap_state_size(), s_cap.g2d, gcm_cap_2d_size());   /* the 2D registers as the frame started */
+    cap_hdr h; memset(&h, 0, sizeof h);
+    h.magic = CAP_MAGIC; h.ver = CAP_VER; h.draws = s_cap.draws; h.nregions = (u32)nr;
+    h.rec_bytes = s_cap.len; h.state_bytes = CAP_STATE_BYTES + sizeof(cap_scal); h.gcm_bytes = gb;
+    for (int i = 0; i < nr; i++) h.mem_bytes += sz[i];
+    /* the memory first: what the frame read is still there (the guest cannot move on while this thread holds the frame) */
+    snprintf(f, sizeof f, "%s/mem.bin", d); snprintf(t, sizeof t, "%s.tmp", f);
+    FILE* m = fopen(t, "wb");
+    size_t bad = 0;
+    if (m) {
+        fwrite(ea, sizeof(u32), (size_t)nr, m); fwrite(sz, sizeof(u32), (size_t)nr, m);
+        u8* chunk = (u8*)malloc(4u << 20);
+        for (int i = 0; chunk && i < nr; i++)
+            for (size_t o = 0; o < sz[i]; o += 4u << 20) {
+                const size_t c = sz[i] - o < (4u << 20) ? sz[i] - o : (4u << 20);
+                bad += cap_read_guest(chunk, ea[i] + (u32)o, c);
+                fwrite(chunk, 1, c, m);
+            }
+        free(chunk);
+        fclose(m); remove(f); rename(t, f);
+    }
+    snprintf(f, sizeof f, "%s/frame.bin", d); snprintf(t, sizeof t, "%s.tmp", f);
+    FILE* o = fopen(t, "wb");
+    if (o) {
+        fwrite(&h, sizeof h, 1, o);
+        s_cap.sc.flip_buffer = rsx_draw_engine_last_flip_buffer();   /* the one this frame's present shows */
+        fwrite(s_cap.start, 1, CAP_STATE_BYTES, o); fwrite(&s_cap.sc, sizeof s_cap.sc, 1, o);
+        fwrite(g, 1, gb, o);
+        fwrite(s_cap.buf, 1, s_cap.len, o);
+        fclose(o); remove(f); rename(t, f);
+    }
+    free(g);
+    /* the frame as it stands at its flip: presented from here (the frame clock is inside the drain) */
+    snprintf(f, sizeof f, "%s/live.ppm", d);
+    rsx_vulkan_backend_dump_next(f);
+    if (g_rsx_drain_end_hook) g_rsx_drain_end_hook();   /* the recording worker done, as at a drain's end */
+    rsx_vulkan_backend_present();
+    s_cap.written++;
+    fprintf(stderr, "[rsx-cap] frame with %u draws -> %s: %d targets written back, %.1f MB of records, %d ranges / %.0f MB of memory (%zu bytes unreadable), %.0f ms\n",
+            s_cap.draws, d, wb, (double)s_cap.len / 1e6, nr, (double)h.mem_bytes / 1e6, bad, (double)(cap_wall_ns() - t0) / 1e6);
+    for (int i = 0; i < nr; i++) fprintf(stderr, "[rsx-cap]   range %08X + %08X\n", ea[i], sz[i]);
+}
+
+/* after the exec thread ran one record */
+static void cap_after(const u8* p, const rsx_dispatch* e)
+{
+    const sp_hdr* h = (const sp_hdr*)p;
+    if (h->type == SP_WRAP) return;
+    if (!s_cap.start) {   /* first call: the buffers, and this frame is not whole */
+        s_cap.start = (u8*)malloc(CAP_STATE_BYTES);
+        s_cap.g2d = (u8*)malloc(gcm_cap_2d_size());
+        if (!s_cap.g2d) { s_cap.on = 0; return; }
+        s_cap.cap = 64u << 20; s_cap.buf = (u8*)malloc(s_cap.cap);
+        if (!s_cap.start || !s_cap.buf) { s_cap.on = 0; return; }
+        s_cap.overflow = 1;
+        return;
+    }
+    if (s_cap.len + h->size > s_cap.cap) {
+        if (s_cap.cap < (512u << 20)) {
+            u8* nb = (u8*)realloc(s_cap.buf, s_cap.cap * 2u);
+            if (nb) { s_cap.buf = nb; s_cap.cap *= 2u; }
+        }
+        if (s_cap.len + h->size > s_cap.cap) s_cap.overflow = 1;
+    }
+    if (!s_cap.overflow) { memcpy(s_cap.buf + s_cap.len, p, h->size); s_cap.len += h->size; }
+    int flip = 0;
+    if (h->type == SP_EVENT) {
+        if (h->kind == EV_END) s_cap.draws++;
+        else if (h->kind == EV_FLIP) flip = 1;
+    } else if (h->type == SP_ACT) {
+        const sp_act_rec* a = (const sp_act_rec*)p;
+        if (h->kind == RSX_SPLIT_ACT_FLIP || (h->kind == RSX_SPLIT_ACT_WORD && (a->a == 0xE920u || a->a == 0xE924u))) flip = 1;
+    }
+    if (!flip) return;
+    if (s_cap.boundaries++ < 4) fprintf(stderr, "[rsx-cap] frame boundary: record %u/%u, %u draws\n", h->type, h->kind, s_cap.draws);
+    const unsigned long long now = cap_now_ms();
+    if (!s_cap.overflow && cellGcm_flip_request_count() >= s_cap.after && s_cap.draws >= s_cap.min_draws && s_cap.draws * 100ull > s_cap.best * 115ull &&
+        (!s_cap.last_ms || now - s_cap.last_ms >= (unsigned long long)s_cap.gap_s * 1000ull)) {
+        cap_write();
+        s_cap.best = s_cap.draws;
+        s_cap.last_ms = cap_now_ms();
+    }
+    cap_frame_start(e);
+}
+
+static int cap_on_(void) { return s_cap.on; }
+static void cap_exec_idle(void) { if (s_replay_on) __atomic_store_n(&s_sp_exec_cpu_ns, (LONG64)cap_thread_cpu_ns(), __ATOMIC_RELEASE); }
+
+static void cap_init(void)
+{
+    const char* d = getenv("PS3_RSX_CAP");
+    if (!d || !*d) return;
+    const char* e;
+    s_cap.dir = d;
+    s_cap.min_draws = (e = getenv("PS3_RSX_CAP_MIN")) ? (u32)atoi(e) : 1500u;
+    s_cap.gap_s = (e = getenv("PS3_RSX_CAP_GAP")) ? (u32)atoi(e) : 20u;
+    s_cap.keep = (e = getenv("PS3_RSX_CAP_KEEP")) ? (u32)atoi(e) : 3u;
+    if (!s_cap.keep) s_cap.keep = 1;
+    s_cap.after = (e = getenv("PS3_RSX_CAP_AFTER")) ? (u32)atoi(e) : 0u;   /* flips before the first capture */
+    s_cap.on = 1;
+    fprintf(stderr, "[rsx-cap] armed: the heaviest frames (>= %u draws, +15%% over the best, every %u s at most) -> %s/cap_0..%u\n",
+            s_cap.min_draws, s_cap.gap_s, d, s_cap.keep - 1u);
+}
+
+static void* cap_load(const char* path, size_t* n)
+{
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END); const long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    void* b = sz > 0 ? malloc((size_t)sz) : NULL;
+    if (b && fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); b = NULL; }
+    fclose(f);
+    if (b) *n = (size_t)sz;
+    return b;
+}
+
+static int cmp_u64(const void* a, const void* b) { const u64 x = *(const u64*)a, y = *(const u64*)b; return x < y ? -1 : x > y; }
+
+void rsx_split_replay_maybe(void)
+{
+    static int armed = -1;
+    static u32 after;
+    if (armed < 0) {
+        const char* e = getenv("PS3_RSX_REPLAY");
+        armed = e && *e;
+        after = (e = getenv("PS3_RSX_REPLAY_AFTER")) ? (u32)atoi(e) : 600u;
+    }
+    if (!armed || cellGcm_flip_request_count() < after) return;
+    armed = 0;
+    const char* dir = getenv("PS3_RSX_REPLAY");
+    const char* e;
+    const int iters = (e = getenv("PS3_RSX_REPLAY_N")) ? atoi(e) : 20;
+    char path[1100];
+    size_t fn = 0, mn = 0;
+    snprintf(path, sizeof path, "%s/frame.bin", dir);
+    u8* fb = (u8*)cap_load(path, &fn);
+    snprintf(path, sizeof path, "%s/mem.bin", dir);
+    u8* mb = (u8*)cap_load(path, &mn);
+    const cap_hdr* h = (const cap_hdr*)fb;
+    if (!fb || !mb || fn < sizeof *h || h->magic != CAP_MAGIC || h->ver != CAP_VER || h->gcm_bytes != gcm_cap_state_size() + gcm_cap_2d_size() ||
+        h->state_bytes != CAP_STATE_BYTES + sizeof(cap_scal) || sizeof *h + h->state_bytes + h->gcm_bytes + h->rec_bytes != fn) {
+        fprintf(stderr, "[rsx-replay] %s: no capture, or one from another build\n", dir);
+        _exit(3);
+    }
+    if (!rsx_split_drain_begin() || !s_sp.inited) { fprintf(stderr, "[rsx-replay] the split RSX is off: nothing to replay through\n"); _exit(3); }
+    rsx_split_sync();
+    const u8* st = fb + sizeof *h;
+    const cap_scal* sc = (const cap_scal*)(st + CAP_STATE_BYTES);
+    const u8* gs = st + h->state_bytes;
+    const u8* rec = gs + h->gcm_bytes;
+    const u32 nr = h->nregions;
+    const u32* rea = (const u32*)mb; const u32* rsz = rea + nr;
+    gcm_cap_state_load(gs);
+    rsx_dispatch* en = rsx_draw_engine_dsp();
+    s_replay_on = 1;
+    fprintf(stderr, "[rsx-replay] %s: %u draws, %.1f MB of records, %u ranges / %.0f MB; %d iterations\n",
+            dir, h->draws, (double)h->rec_bytes / 1e6, nr, (double)h->mem_bytes / 1e6, iters);
+    u64* exec_cpu = (u64*)calloc((size_t)iters, sizeof(u64));
+    u64* exec_wall = (u64*)calloc((size_t)iters, sizeof(u64));
+    for (int it = 0; it < iters; it++) {
+        /* memory, gcm state and the engine's dispatcher as they were at the frame's start */
+        /* only the pages that differ: a write into a page the engine's write tracker (rsx_wtrack.c) watches
+         * makes it hash that data again, and a whole copy every iteration made every page dirty -- the replay
+         * then hashed what the game, which does not rewrite it, never does */
+        const u8* src = (const u8*)(rsz + nr);
+        size_t restored = 0;
+        for (u32 i = 0; i < nr; i++) {
+            for (u32 o = 0; o < rsz[i]; o += 4096u) {
+                const u32 c = rsz[i] - o < 4096u ? rsz[i] - o : 4096u;
+                u8* dst = vm_base + rea[i] + o;
+                if (memcmp(dst, src + o, c)) { memcpy(dst, src + o, c); restored += c; }
+            }
+            src += rsz[i];
+        }
+        if (it < 3 || it == iters - 1) fprintf(stderr, "[rsx-replay] iteration %d: %.1f MB of memory put back\n", it, (double)restored / 1e6);
+        gcm_cap_2d_load(gs + gcm_cap_state_size());
+        /* this run's render targets out: the frame's are seeded from the captured memory (every iteration with
+         * PS3_RSX_REPLAY_FRESH=1 -- each then is the captured frame exactly, at the cost of making the targets) */
+        { static int fresh = -1; if (fresh < 0) { const char* v = getenv("PS3_RSX_REPLAY_FRESH"); fresh = v && *v == '1'; }
+          if (it == 0 || fresh) rsx_draw_engine_drop_surfaces(); }
+        /* PS3_RSX_REPLAY_STEP=<iteration>: from it on, the draw-by-draw dump (KZ_STEP_TRIGGER) is asked for */
+        { static int step = -2; if (step == -2) { const char* v = getenv("PS3_RSX_REPLAY_STEP"); step = v ? atoi(v) : -1; }
+          const char* tf = getenv("KZ_STEP_TRIGGER");
+          if (step >= 0 && it == step && tf) { FILE* t = fopen(tf, "w"); if (t) fclose(t); } }
+        const u32 off = (u32)(it + 1) << 24;   /* every iteration a new frame's generations */
+        memcpy(en->regs, st, CAP_STATE_BYTES);
+        en->current_primitive = sc->current_primitive; en->in_begin_end = (int)sc->in_begin_end;
+        en->pair_packets = sc->pair_packets; en->vp_gen = sc->vp_gen + off; en->const_gen = sc->const_gen + off;
+        if (en->dirty) { for (u32 w = 0; w < RSX_DSP_DIRTY_WORDS; w++) en->dirty[w] = ~0ull; en->dirty[RSX_DSP_DIRTY_WORDS] = (1ull << RSX_DSP_DIRTY_WORDS) - 1u; }
+        g_rsx_dsp_tex_gen = sc->tgen + off; g_rsx_dsp_misc_gen = sc->mgen + off;
+        const u64 c0 = cap_process_cpu_ns();
+        const u64 e0 = (u64)__atomic_load_n(&s_sp_exec_cpu_ns, __ATOMIC_ACQUIRE);
+        const u64 w0 = cap_wall_ns();
+        /* PS3_RSX_REPLAY_SPLIT=<n>: a draw run longer than n goes as runs of n (the FIFO's 256-wide words) */
+        static int split_n = -1; if (split_n < 0) { const char* e = getenv("PS3_RSX_REPLAY_SPLIT"); split_n = e ? atoi(e) : 0; }
+        for (size_t p = 0; p < h->rec_bytes; ) {
+            const sp_hdr* rh = (const sp_hdr*)(rec + p);
+            if (split_n > 0 && rh->type == SP_EVENT && (rh->kind == EV_INDEX || rh->kind == EV_ARRAYS) &&
+                ((const sp_event_rec*)rh)->b > (u32)split_n) {
+                const sp_event_rec* src = (const sp_event_rec*)rh;
+                for (u32 o = 0; o < src->b; o += (u32)split_n) {
+                    sp_event_rec* ev = (sp_event_rec*)sp_alloc(rh->size);
+                    memcpy(ev, rh, rh->size);
+                    ev->a = src->a + o; ev->b = src->b - o < (u32)split_n ? src->b - o : (u32)split_n;
+                    ev->s.vp_gen += off; ev->s.const_gen += off; ev->s.tgen += off; ev->s.mgen += off;
+                    sp_commit((const u8*)ev);
+                }
+                p += rh->size;
+                continue;
+            }
+            u8* d = sp_alloc(rh->size);
+            memcpy(d, rh, rh->size);
+            if (rh->type == SP_EVENT) {
+                sp_event_rec* ev = (sp_event_rec*)d;
+                ev->s.vp_gen += off; ev->s.const_gen += off; ev->s.tgen += off; ev->s.mgen += off;
+            }
+            sp_commit(d);
+            p += rh->size;
+        }
+        sp_publish();
+        sp_wait_r(s_sp.wl);
+        const u64 w1 = cap_wall_ns();
+        const u64 e1 = (u64)__atomic_load_n(&s_sp_exec_cpu_ns, __ATOMIC_ACQUIRE);
+        if (g_rsx_drain_end_hook) g_rsx_drain_end_hook();   /* the Vulkan recording worker done, as at a drain's end */
+        const u64 w1b = cap_wall_ns();
+        if (it == 0) { snprintf(path, sizeof path, "%s/replay0.ppm", dir); rsx_vulkan_backend_dump_next(path); }   /* the faithful one */
+        else if (it == iters - 1) { snprintf(path, sizeof path, "%s/replay.ppm", dir); rsx_vulkan_backend_dump_next(path); }
+        rsx_draw_engine_set_last_flip_buffer(sc->flip_buffer);
+        if (it == iters - 1) { void rsx_draw_engine_present_debug(u32 buf); rsx_draw_engine_present_debug(sc->flip_buffer); }
+        rsx_vulkan_backend_present();
+        const u64 w2 = cap_wall_ns();
+        const u64 c1 = cap_process_cpu_ns();
+        exec_wall[it] = w1 - w0; exec_cpu[it] = e1 - e0;
+        if (!e0) exec_cpu[it] = 0;   /* the first: no baseline yet */
+        fprintf(stderr, "[rsx-replay] iteration %d: exec %.2f ms wall, %.2f ms CPU; recording worker +%.2f ms; present %.2f ms; process CPU %.2f ms\n",
+                it, (double)(w1 - w0) / 1e6, (double)exec_cpu[it] / 1e6, (double)(w1b - w1) / 1e6, (double)(w2 - w1b) / 1e6, (double)(c1 - c0) / 1e6);
+    }
+    if (iters > 3) {
+        const int n = iters - 3;
+        qsort(exec_wall + 3, (size_t)n, sizeof(u64), cmp_u64); qsort(exec_cpu + 3, (size_t)n, sizeof(u64), cmp_u64);
+        fprintf(stderr, "[rsx-replay] median of iterations 3..%d: exec %.2f ms wall, %.2f ms CPU (min %.2f / max %.2f wall)\n",
+                iters - 1, (double)exec_wall[3 + n / 2] / 1e6, (double)exec_cpu[3 + n / 2] / 1e6,
+                (double)exec_wall[3] / 1e6, (double)exec_wall[3 + n - 1] / 1e6);
+    }
+    fflush(stderr);
+    _exit(0);
+}
 #else   /* not Windows: one thread, as before */
 int (*g_rsx_diag_backend)(char* buf, int size);
 void rsx_diag_thread_here(int who) { (void)who; }
@@ -775,10 +1192,12 @@ int  rsx_split_drain_begin(void) { return 0; }
 void rsx_split_release(void) {}
 void rsx_split_burst(u32 method, int incr, const u32* be_words, u32 count) { (void)method; (void)incr; (void)be_words; (void)count; }
 void rsx_split_method(u32 method, u32 arg) { (void)method; (void)arg; }
+void rsx_split_draw_run(int indexed, u32 first, u32 count) { (void)indexed; (void)first; (void)count; }
 void rsx_split_act(u32 kind, u32 a, u32 b, u32 c) { (void)kind; (void)a; (void)b; (void)c; }
 void rsx_split_wait_labels(void) {}
 void rsx_split_wait_label(u32 la) { (void)la; }
 int  rsx_split_idle(void) { return 1; }
 void rsx_split_publish(void) {}
 void rsx_split_sync(void) {}
+void rsx_split_replay_maybe(void) {}
 #endif

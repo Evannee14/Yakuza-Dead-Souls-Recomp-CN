@@ -166,7 +166,13 @@ pub fn run(data: PathBuf, p: Shared) {
     let summary = if bad.is_empty() {
         format!("All {} game files are intact.", list.len())
     } else {
-        format!("{} damaged or missing game file(s): extract the game again from your disc/ISO and reinstall.", bad.len())
+        if bad.len() > 500 {
+            /* thousands at once: the game was installed from an ISO that was still encrypted */
+            format!("{} damaged or missing game file(s). So many usually means the ISO was still encrypted: \
+                     decrypt it first (PS3Dec and the disc's .dkey), then reinstall from the decrypted .iso.", bad.len())
+        } else {
+            format!("{} damaged or missing game file(s): extract the game again from your disc/ISO and reinstall.", bad.len())
+        }
     };
     for b in bad.iter().take(30) {
         note(&p, b.clone());

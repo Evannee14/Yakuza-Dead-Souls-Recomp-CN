@@ -13,8 +13,8 @@
  * game expects it in its descriptor right after its command.
  *
  * Descriptor (80 bytes, BE words): 0 type, 1 slice table (entries at +0x280, 128 bytes each: offset of
- * the slice in the picture, its address, bytes to the ring's end, ring base, picture size), 2 Cb, 3 Cr,
- * 4 Y, 5 chroma stride << 16 | luma stride (then the two reference sets, unused here). Sequence header:
+ * the slice in the picture, its address, bytes to the ring's end, ring base, picture size), then three plane sets
+ * (Cb, Cr, Y, chroma stride << 16 | luma stride): 2-5 forward reference, 6-9 backward, 10-13 the output. Sequence header:
  * LS 0x2D400. DS_CRI_NATIVE=0: off (the SPU decodes). */
 #include "spu_context.h"
 #include "spu_helpers.h"
@@ -51,6 +51,46 @@ static struct cri_stream {
 static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t* s_buf; static size_t s_buf_cap;
 static uint64_t s_last_key;       /* the picture decoded last (its first slice's address + output Y) */
+
+/* DS_CRI_SHADOW=<dir>: compare mode. libavcodec decodes each picture into private planes only; the SPU decodes
+ * as without this file. At the next picture's first claim the SPU's output of the previous one is complete: the
+ * two are compared ([cri-shadow] lines) and, for a few pictures, both are written to <dir> for offline study. */
+static const char* s_shadow = (const char*)-1;
+static struct {
+    int pending, w, h; uint32_t y, cb, cr, ls_y, ls_c; uint64_t n;
+    uint8_t* p[3]; size_t cap;
+} s_sh;
+static void shadow_compare(void)
+{
+    if (!s_sh.pending) return;
+    s_sh.pending = 0;
+    const int w = s_sh.w, h = s_sh.h, cw = (w + 1) / 2, ch = (h + 1) / 2;
+    double se[3] = {0, 0, 0}; uint64_t cnt[3] = {0, 0, 0}; int maxd[3] = {0, 0, 0};
+    for (int pl = 0; pl < 3; pl++) {
+        const int pw = pl ? cw : w, ph = pl ? ch : h;
+        const uint32_t base = pl == 0 ? s_sh.y : pl == 1 ? s_sh.cb : s_sh.cr, st = pl ? s_sh.ls_c : s_sh.ls_y;
+        for (int r = 0; r < ph; r++)
+            for (int x = 0; x < pw; x++) {
+                const int d = (int)vm_base[base + (uint32_t)r * st + (uint32_t)x] - (int)s_sh.p[pl][(size_t)r * pw + x];
+                se[pl] += (double)d * d; cnt[pl]++; if (d > maxd[pl] || -d > maxd[pl]) maxd[pl] = d < 0 ? -d : d;
+            }
+    }
+    fprintf(stderr, "[cri-shadow] picture %llu %dx%d strides %u/%u: mse Y %.2f Cb %.2f Cr %.2f, max %d %d %d\n",
+            (unsigned long long)s_sh.n, w, h, s_sh.ls_y, s_sh.ls_c, se[0] / cnt[0], se[1] / cnt[1], se[2] / cnt[2],
+            maxd[0], maxd[1], maxd[2]);
+    if (s_sh.n % 50 == 10 && s_sh.n <= 500) {
+        char path[512];
+        snprintf(path, sizeof path, "%s/pic%05llu_%dx%d_s%u_%u.av", s_shadow, (unsigned long long)s_sh.n, w, h, s_sh.ls_y, s_sh.ls_c);
+        FILE* f = fopen(path, "wb");
+        if (f) { fwrite(s_sh.p[0], 1, (size_t)w * h, f); fwrite(s_sh.p[1], 1, (size_t)cw * ch, f); fwrite(s_sh.p[2], 1, (size_t)cw * ch, f); fclose(f); }
+        /* the SPU's: each plane's whole strided area, raw (its layout is the question) */
+        snprintf(path, sizeof path, "%s/pic%05llu_%dx%d_s%u_%u.spu", s_shadow, (unsigned long long)s_sh.n, w, h, s_sh.ls_y, s_sh.ls_c);
+        f = fopen(path, "wb");
+        if (f) { fwrite(vm_base + s_sh.y, 1, (size_t)s_sh.ls_y * h, f); fwrite(vm_base + s_sh.cb, 1, (size_t)s_sh.ls_c * ch, f);
+                 fwrite(vm_base + s_sh.cr, 1, (size_t)s_sh.ls_c * ch, f); fclose(f); }
+        fprintf(stderr, "[cri-shadow] picture %llu written (Y 0x%08X Cb 0x%08X Cr 0x%08X)\n", (unsigned long long)s_sh.n, s_sh.y, s_sh.cb, s_sh.cr);
+    }
+}
 
 static struct cri_stream* stream_for(uint32_t ring)
 {
@@ -90,7 +130,15 @@ static int decode_picture(spu_context* c, uint32_t total)
 {
     const uint8_t* ls = SPU_LS_BASE(c);
     const uint8_t* d = ls + 0x29280u;
-    const uint32_t table = be32(d + 4), cb = be32(d + 8), cr = be32(d + 12), y = be32(d + 16), strides = be32(d + 20);
+    /* (2026-12-19) the descriptor holds three plane sets (Cb, Cr, Y, chroma stride << 16 | luma stride): words 2-5 the
+     * forward reference, 6-9 the backward reference, 10-13 the picture being decoded -- the output (for I and P the
+     * same buffers as 6-9, the new reference). Writing to words 2-4 overwrote the forward reference and left the
+     * displayed buffer stale: old pictures came back every few frames. */
+    const uint32_t table = be32(d + 4), cb = be32(d + 40), cr = be32(d + 44), y = be32(d + 48), strides = be32(d + 52);
+    { static int dn = -1; static uint64_t dk; if (dn < 0) { const char* e = getenv("DS_CRI_DESC"); dn = e ? atoi(e) : 0; }   /* DS_CRI_DESC=<n>: the descriptor of n pictures */
+      const uint64_t k2 = (uint64_t)be32(vm_base + table + 0x280u + 4u) << 32 | y;
+      if (dn > 0 && k2 != dk) { dk = k2; dn--;
+          fprintf(stderr, "[cri-desc] total %u:", total); for (int k = 0; k < 20; k++) fprintf(stderr, " %08X", be32(d + 4 * k)); fprintf(stderr, "\n"); } }
     const uint32_t ls_y = strides & 0xFFFFu, ls_c = strides >> 16;
     /* slice 0's entry: word 0 its offset in the picture (0), then the stream from it as two segments --
      * (word 1 address, word 2 length) up to the ring's end, (word 3, word 4) from the ring's start after
@@ -139,12 +187,29 @@ static int decode_picture(spu_context* c, uint32_t total)
     if (!st) return 0;
     s_last_key = key;
     const int sl = seq_len(ls + 0x2D400u);
-    const size_t need = (size_t)sl + (size_t)hlen + back + size + AV_INPUT_BUFFER_PADDING_SIZE;
+    const size_t need = (size_t)sl + 1152u + (size_t)hlen + back + size + AV_INPUT_BUFFER_PADDING_SIZE;   /* + the user data after the sequence header */
     if (need > s_buf_cap) { free(s_buf); s_buf_cap = need * 2; s_buf = (uint8_t*)malloc(s_buf_cap); if (!s_buf) { s_buf_cap = 0; return 0; } }
     size_t n = 0;
     if (sl && (sl != st->seq_len || memcmp(st->seq, ls + 0x2D400u, (size_t)sl))) {   /* a new sequence header: send it first */
         memcpy(s_buf, ls + 0x2D400u, (size_t)sl); n = (size_t)sl;
         if ((size_t)sl <= sizeof st->seq) { memcpy(st->seq, ls + 0x2D400u, (size_t)sl); st->seq_len = sl; }
+        /* (2026-12-18) the user data after the sequence header goes too: the TMPGEnc movies carry "TMPGEXS"
+         * there (their non-standard intra DC precision, "IDCPREC"), which libavcodec needs to decode them --
+         * without it every block's DC is off (white, posterized pictures); the CRI decoder knows it already */
+        int ud = 0;
+        for (int k = sl; k + 4 <= 1152 && blk[k] == 0 && blk[k + 1] == 0 && blk[k + 2] == 1 && blk[k + 3] == 0xB2;) {
+            int e = k + 4;
+            while (e + 3 <= 1152 && !(blk[e] == 0 && blk[e + 1] == 0 && blk[e + 2] == 1)) e++;
+            if (e + 3 > 1152) break;
+            memcpy(s_buf + n, blk + k, (size_t)(e - k)); n += (size_t)(e - k); ud += e - k;
+            k = e;
+        }
+        { static int logged; if (logged++ < 8) {
+            int tm = 0; for (int k = 0; k + 7 <= 1152; k++) if (!memcmp(blk + k, "TMPGEXS", 7)) { tm = k; break; }
+            fprintf(stderr, "[cri-native] sequence header %d bytes + %d bytes of user data (TMPGEXS in the block at %d); block starts:",
+                    sl, ud, tm);
+            for (int k = 0; k + 4 <= 1152; k++) if (blk[k] == 0 && blk[k + 1] == 0 && blk[k + 2] == 1) fprintf(stderr, " %02X@%d", blk[k + 3], k);
+            fprintf(stderr, "\n"); } }
     }
     if (hoff >= 0) { memcpy(s_buf + n, blk + hoff, (size_t)hlen); n += (size_t)hlen; }
     else { memcpy(s_buf + n, vm_base + a1 - back, back); n += back; }
@@ -153,6 +218,9 @@ static int decode_picture(spu_context* c, uint32_t total)
     n += size;
     #undef SEG
     memset(s_buf + n, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+    { static FILE* pf = (FILE*)-1; static int pk;      /* DS_CRI_PKT=<file>: the first 400 packets as sent */
+      if (pf == (FILE*)-1) { const char* e = getenv("DS_CRI_PKT"); pf = e ? fopen(e, "wb") : NULL; }
+      if (pf && pk < 400) { fwrite(s_buf, 1, n, pf); if (++pk == 400) fclose(pf); else fflush(pf); } }
     st->p->data = s_buf; st->p->size = (int)n;
     int got = 0, got_w = 0, got_h = 0;
     if (avcodec_send_packet(st->c, st->p) == 0) {
@@ -160,6 +228,20 @@ static int decode_picture(spu_context* c, uint32_t total)
             const AVFrame* f = st->f;
             const int w = f->width, h = f->height;
             got_w = w; got_h = h;
+            if (s_shadow) {                          /* compare mode: private planes only */
+                const size_t need_sh = (size_t)w * h;
+                if (need_sh > s_sh.cap) { for (int k = 0; k < 3; k++) { free(s_sh.p[k]); s_sh.p[k] = (uint8_t*)malloc(need_sh); } s_sh.cap = need_sh; }
+                for (int r = 0; r < h; r++) memcpy(s_sh.p[0] + (size_t)r * w, f->data[0] + (size_t)r * f->linesize[0], (size_t)w);
+                const int cw = (w + 1) / 2;
+                for (int r = 0; r < (h + 1) / 2; r++) {
+                    memcpy(s_sh.p[1] + (size_t)r * cw, f->data[1] + (size_t)r * f->linesize[1], (size_t)cw);
+                    memcpy(s_sh.p[2] + (size_t)r * cw, f->data[2] + (size_t)r * f->linesize[2], (size_t)cw);
+                }
+                s_sh.w = w; s_sh.h = h; s_sh.y = y; s_sh.cb = cb; s_sh.cr = cr; s_sh.ls_y = ls_y; s_sh.ls_c = ls_c;
+                s_sh.n = st->pictures + 1; s_sh.pending = 1;
+                got = 1;
+                continue;
+            }
             for (int r = 0; r < h; r++) memcpy(vm_base + y + (uint32_t)r * ls_y, f->data[0] + (size_t)r * f->linesize[0], (size_t)w);
             for (int r = 0; r < (h + 1) / 2; r++) {
                 memcpy(vm_base + cb + (uint32_t)r * ls_c, f->data[1] + (size_t)r * f->linesize[1], (size_t)(w + 1) / 2);
@@ -198,6 +280,12 @@ static int cri_claim(spu_context* c)
     uint8_t* w = vm_base + ea;
     const uint32_t old = be32(w);
     uint32_t ret;
+    if (s_shadow == (const char*)-1) { s_shadow = getenv("DS_CRI_SHADOW"); if (s_shadow && !*s_shadow) s_shadow = NULL; }
+    if (s_shadow) {                                  /* compare mode: the SPU keeps every claim */
+        if (old == 0) { shadow_compare(); (void)decode_picture(c, total); }
+        pthread_mutex_unlock(&s_mx);
+        return 0;
+    }
     if (old == 0) {
         if (!decode_picture(c, total)) { pthread_mutex_unlock(&s_mx); return 0; }   /* could not: the SPU decodes */
         ret = total;

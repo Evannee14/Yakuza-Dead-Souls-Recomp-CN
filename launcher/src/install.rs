@@ -428,6 +428,38 @@ fn move_aside(old: &Path, p: &Shared) -> Result<(), String> {
     Ok(())
 }
 
+/// The first bytes of a file (empty if it cannot be read).
+fn read_head(f: &Path) -> Vec<u8> {
+    use std::io::Read;
+    let mut v = vec![0u8; 16];
+    match fs::File::open(f).and_then(|mut h| h.read(&mut v)) {
+        Ok(n) => {
+            v.truncate(n);
+            v
+        }
+        Err(_) => vec![],
+    }
+}
+
+/// The disc is BLUS30826 and decrypted: its PARAM.SFO names the game, and its EBOOT.BIN is a SELF
+/// ("SCE\0"). On a dump that was never decrypted the SFO still reads (it lies in the disc's plain
+/// region) but the EBOOT, like every file of the game's data, is noise.
+fn disc_check(sfo: &[u8], eboot: &[u8]) -> Result<(), String> {
+    if eboot.is_empty() {
+        return Err("PS3_GAME/USRDIR/EBOOT.BIN is not in the ISO: is this really Yakuza: Dead Souls?".into());
+    }
+    if !sfo.starts_with(b"\0PSF") || !sfo.windows(9).any(|w| w == b"BLUS30826") {
+        return Err("the disc's PARAM.SFO is not from BLUS30826 (Yakuza: Dead Souls, US). Other versions \
+                    (Europe, Japan, PSN) are not supported yet".into());
+    }
+    if !eboot.starts_with(b"SCE\0") {
+        return Err("this ISO is still encrypted: its files cannot be read. Decrypt it first (for example \
+                    with PS3Dec and the disc key, the .dkey that came with the dump), then choose the \
+                    decrypted .iso here. Nothing was installed.".into());
+    }
+    Ok(())
+}
+
 fn install(root: &Path, disc: &Path, patch: Option<&Path>, p: &Shared) -> Result<(), String> {
     let stage = root.join("game.installing");
     let patch_tmp = root.join("patch.installing");
@@ -460,6 +492,39 @@ fn install(root: &Path, disc: &Path, patch: Option<&Path>, p: &Shared) -> Result
                 free as f64 / 1e9
             ));
         }
+    }
+
+    // 0. the disc's own executable and PARAM.SFO first (a few MB): a dump that is still encrypted (or
+    // another game, or another region) is told apart here, before 20 GB are extracted and before the
+    // installed game is moved aside -- the extracted files of an encrypted ISO are noise, and the file
+    // check found thousands of them damaged with no word on why (a player's report, 2026-12-19)
+    {
+        let (sfo, eboot) = if disc_is_dir {
+            (
+                fs::read(disc.join("PS3_GAME/PARAM.SFO")).unwrap_or_default(),
+                read_head(&disc.join("PS3_GAME/USRDIR/EBOOT.BIN")),
+            )
+        } else {
+            set(p, "Checking the ISO…", 0.02);
+            let probe = root.join("probe.installing");
+            let _ = fs::remove_dir_all(&probe);
+            let mut out = std::ffi::OsString::from("-o");
+            out.push(probe.as_os_str());
+            let r = run_7z(
+                p,
+                &["x".as_ref(), disc.as_os_str(), out.as_os_str(), "PARAM.SFO".as_ref(), "EBOOT.BIN".as_ref(), "-r".as_ref()],
+                0.02,
+                0.03,
+            );
+            let got = (
+                fs::read(probe.join("PS3_GAME/PARAM.SFO")).unwrap_or_default(),
+                read_head(&probe.join("PS3_GAME/USRDIR/EBOOT.BIN")),
+            );
+            let _ = fs::remove_dir_all(&probe);
+            r?;
+            got
+        };
+        disc_check(&sfo, &eboot)?;
     }
 
     // 1. the disc
@@ -564,5 +629,25 @@ mod tests {
         println!("{e}");
         assert!(e.contains("EBOOT PS3.BIN") && e.contains("another executable"));
         fs::remove_dir_all(&t).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod disc_check_tests {
+    use super::*;
+    /// (Dead Souls) DS_TEST_GAME=<a decrypted game folder>: its files pass, the same SFO with noise for
+    /// an EBOOT (what an encrypted dump gives) is refused as encrypted.
+    #[test]
+    fn encrypted_dump_refused() {
+        let Ok(g) = std::env::var("DS_TEST_GAME") else { return };
+        let g = Path::new(&g);
+        let sfo = fs::read(g.join("PS3_GAME/PARAM.SFO")).unwrap();
+        let eboot = read_head(&g.join("PS3_GAME/USRDIR/EBOOT.BIN"));
+        assert!(disc_check(&sfo, &eboot).is_ok());
+        let noise = vec![0x9Au8, 0x31, 0xC4, 0x07, 0x55, 0x10, 0xEE, 0x42];
+        let e = disc_check(&sfo, &noise).unwrap_err();
+        assert!(e.contains("still encrypted"), "{e}");
+        assert!(disc_check(&sfo, &[]).is_err());
+        assert!(disc_check(b"\0PSF other game", &eboot).is_err());
     }
 }
