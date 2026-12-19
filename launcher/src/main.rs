@@ -1157,8 +1157,9 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
 /// (a player never saw the check, and played meanwhile). Shown on both, from the first step (hidden on the
 /// Install tab while installing, it was missed there too); the install's log stays below INSTALL.
 /// (2026-12-04) A reinstall keeps the previous game as game.old-<secs> (install.rs move_aside): a whole second
-/// copy, about 20 GB, the player never saw. Offered for deletion once the new game passed the file check, with
-/// nothing installing, checking or compiling; the delete runs in a thread (oldcopy.rs).
+/// copy, about 20 GB, the player never saw. Offered for deletion whenever there is one (2026-12-19: before, only once
+/// the new game passed the file check), with nothing installing, checking or compiling; the delete runs in a
+/// thread (oldcopy.rs).
 fn old_copies_card(ui: &mut egui::Ui, app: &mut App) {
     if app.old.found.is_empty() && !app.old.deleting() {
         return;
@@ -1167,10 +1168,13 @@ fn old_copies_card(ui: &mut egui::Ui, app: &mut App) {
         || verify_running(app)
         || app.shader_job.as_ref().map(|j| j.running()).unwrap_or(false);
     let checked = matches!(verify::last_result(&app.root), Some((true, _)));
-    if !app.old.deleting() && (busy || !checked || !app.st_game.ok) {
+    let current_good = checked && app.st_game.ok;
+    /* (2026-12-19) shown whenever there are copies, not only after a passing check: a player who installed
+     * four ISOs that were still encrypted never passed it and ended with 90 GB of copies he never saw */
+    if !app.old.deleting() && busy {
         return;
     }
-    section(ui, "Previous copy of the game");
+    section(ui, "Previous copies of the game");
     card(ui, |ui| {
         if app.old.deleting() {
             ui.horizontal(|ui| {
@@ -1183,8 +1187,14 @@ fn old_copies_card(ui: &mut egui::Ui, app: &mut App) {
         for (p, n) in &app.old.found {
             ui.label(RichText::new(format!("{} ({})", p.display(), oldcopy::gb(*n))).color(TEXT).size(14.5));
         }
-        ui.label(RichText::new("Kept by the reinstall. The new copy passed the file check, so this one is no longer used.")
-            .color(MUTED).size(13.5));
+        if current_good {
+            ui.label(RichText::new("Kept by the reinstall. The new copy passed the file check, so these are no longer used.")
+                .color(MUTED).size(13.5));
+        } else {
+            ui.label(RichText::new("Kept by earlier installs. The game installed now has not passed the file check, so one of \
+                these may be the copy that worked. Delete them if you are going to install again from a decrypted ISO.")
+                .color(BAD).size(13.5));
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if !app.old.confirm {

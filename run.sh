@@ -59,6 +59,8 @@ export DS_NATIVE_CHAIN=${DS_NATIVE_CHAIN:-1} DS_NATIVE_JOBS=${DS_NATIVE_JOBS:-1}
 # (2026-12-01) renderer port: the native draw emitter (0x00EABA74) and the gs task's hole blocks as direct records,
 # both checked in the heavy map (0 = off)
 export DS_PXN_DRAW=${DS_PXN_DRAW:-1} PXN_GS_BLOCK=${PXN_GS_BLOCK:-1}
+# (2026-12-19) PC port step 1: the game's two draw functions call the renderer directly (ps3pc_draw); 0 = the RSX commands as before
+export DS_PC_DRAW=${DS_PC_DRAW:-1}
 # (2026-12-01) the gs_task as a native thread (zz_nt_gs: torn-line guard, idle sleeps); heavy map 60 fps, main thread
 # 81 -> 71% (no SPU coherence on its ring). DS_GS_TASK_NATIVE=0: the emulated SPU task
 export DS_GS_TASK_NATIVE=${DS_GS_TASK_NATIVE:-1}
@@ -188,6 +190,13 @@ if [ -f "$W/jobrec_armed" ] && [ -z "${KZ_TIMEOUT:-}" ] && [ -z "${PS3_JOBREC:-}
   export PS3_JOBREC=$W/jobrec_play/$(date +%Y%m%d-%H%M%S) PS3_JOBREC_DS=1 PS3_JOBREC_MOD=${PS3_JOBREC_MOD:-161}
   export PS3_JOBREC_MAX=${PS3_JOBREC_MAX:-4000} PS3_JOBREC_TRIGGER=$W/jobrec_go; rm -f "$W/jobrec_go"; mkdir -p "$W/jobrec_play"
 fi
+# (2026-12-19) RSX frame capture for an offline renderer bench: with work/rsxcap_armed present (and not a test run)
+# the heaviest frames of the session (>= 1500 draws, +15% over the best so far, at most every 20 s) go to
+# work/rsxcap/cap_0..2 (~0.3 GB each; a ~0.3 s pause per capture). Replay one, without a window:
+#   PS3RECOMP_VK_WINDOW=0 PS3_RSX_REPLAY=$PWD/work/rsxcap/cap_0 KZ_TIMEOUT=90 ./run.sh   ([rsx-replay] lines, replay.ppm)
+if [ -f "$W/rsxcap_armed" ] && [ -z "${KZ_TIMEOUT:-}" ] && [ -z "${PS3_RSX_CAP:-}" ]; then
+  export PS3_RSX_CAP=$W/rsxcap
+fi
 [ -n "${KZ_TIMEOUT:-}" ] && export PS3_STDIO_UNBUFFERED=${PS3_STDIO_UNBUFFERED:-1}
 # the menu's own keys go back to the game as its settings.ini (the same values): left in the environment, the
 # in-game menu would mark every one of them "set by the environment"
@@ -199,16 +208,18 @@ run() { if [ -n "${KZ_TIMEOUT:-}" ]; then timeout -s KILL "$KZ_TIMEOUT" "$BIN" "
 cd "$W"
 # Test runs (KZ_TIMEOUT) log to last_test_*: a player session may be open and writing last_run_*.
 LOG=last_run; [ -n "${KZ_TIMEOUT:-}" ] && LOG=last_test; export LOG
-if [ -n "${IN_NIX_SHELL:-}" ]; then run >"$W/logs/${LOG}_out.txt" 2>"$W/logs/${LOG}_err.txt"
+if [ -n "${IN_NIX_SHELL:-}" ]; then run >"$W/logs/${LOG}_out.txt" 2>"$W/logs/${LOG}_err.txt"; rc=$?
 else export -f run; export BIN EBOOT KZ_TIMEOUT W
   # nix-shell's own messages (downloads, errors) go to logs/nix_shell.txt: a failure there used to be silent
   nix-shell "$D/../shell.nix" --run 'run >"$W/logs/${LOG}_out.txt" 2>"$W/logs/${LOG}_err.txt"' 2>"$W/logs/nix_shell.txt"
-  ns=$?; if [ $ns -ne 0 ] && grep -qi 'error' "$W/logs/nix_shell.txt"; then
+  ns=$?; rc=$ns; if [ $ns -ne 0 ] && grep -qi 'error' "$W/logs/nix_shell.txt"; then
     echo "nix-shell failed (exit $ns), the game did not start:"; grep -i -m5 'error' "$W/logs/nix_shell.txt"; fi; fi
-echo "exit=$?  logs: $W/logs/${LOG}_{out,err}.txt"
+echo "exit=$rc  logs: $W/logs/${LOG}_{out,err}.txt"
 # A session without KZ_TIMEOUT (a player's run) keeps its own copy: later test runs overwrite last_run_*.
 if [ -z "${KZ_TIMEOUT:-}" ]; then
   ts=$(date +%Y%m%d-%H%M%S); mkdir -p "$W/logs/player"
   cp "$W/logs/last_run_err.txt" "$W/logs/player/$ts-err.txt"; cp "$W/logs/last_run_out.txt" "$W/logs/player/$ts-out.txt"
   echo "player logs: $W/logs/player/$ts-{out,err}.txt"
 fi
+# the game's own exit status (the launcher's direct start opens its window after a failure)
+exit $rc

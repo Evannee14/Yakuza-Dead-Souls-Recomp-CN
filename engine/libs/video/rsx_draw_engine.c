@@ -311,6 +311,7 @@ typedef struct {
     u8  keep;            /* (fx12) PS3RECOMP_FX_GLOW: made at w x h whatever the internal resolution */
 } eng_surface;
 static u32 s_surf_clock;
+static int s_wb_force;   /* (Dead Souls) rsx_draw_engine_cap_write_back_all */
 
 /* Framebuffer fetch for read-modify-write passes (rsx_fp_apply_fbfetch).
  * inFAMOUS 2's G-buffer decals blend by hand: each one samples the albedo,
@@ -7221,6 +7222,32 @@ static u32 sink_bind_vertex_textures(
         rsx_dsp_get_vertex_texture(&g.rsx, u, &vt);
         eng_decode_sampler(vt.filter, vt.wrap, vt.control0, &samplers[u]);
         samplers[u].border = eng_border_class(vt.format, vt.border_color);
+        /* (kzf) a render target at that address: the GPU's pixels, as a
+         * fragment unit reads them (guest memory never sees them). Kenzan's
+         * Ganryu beach draws its sea's 96x96 X32 height map every frame and
+         * the sea mesh displaces its vertices by it through TXL; read from
+         * guest memory the vertices flew off as huge black polygons. The
+         * target whose size matches the texture, else the newest. */
+        int rt = -1;
+        if (eng_surface_maybe(vt.location, vt.offset))
+            for (u32 i = 0; i < g.n_surfaces; i++) {
+                if (!g.surfaces[i].handle || g.surfaces[i].location != vt.location ||
+                    g.surfaces[i].offset != vt.offset) continue;
+                if (rt < 0) { rt = (int)i; continue; }
+                const int fits = g.surfaces[i].w == vt.width && g.surfaces[i].h == vt.height;
+                const int best_fits = g.surfaces[rt].w == vt.width && g.surfaces[rt].h == vt.height;
+                if (fits > best_fits || (fits == best_fits && g.surfaces[i].stamp > g.surfaces[rt].stamp)) rt = (int)i;
+            }
+        if (rt >= 0) {
+            s_tex_volatile = 1;
+            const u32 src = g.surfaces[rt].handle;
+            const u32 view = g.be->surface_view ? g.be->surface_view(g.be->user, src, 0xAAE4u, vt.format) : 0;
+            textures[u] = view ? view : src;
+            { static u32 said; if (said++ < 8)
+                fprintf(stderr, "[rsx engine] vertex unit %u (fmt 0x%02X %ux%u) reads the render target at %u:0x%08X (%ux%u fmt %d)\n",
+                        u, vt.format, vt.width, vt.height, vt.location, vt.offset,
+                        g.surfaces[rt].w, g.surfaces[rt].h, (int)g.surfaces[rt].fmt); }
+        } else
         /* A vertex unit has no crossbar, so its remap is the identity. */
         textures[u] = eng_texture_slot(vt.location, vt.offset, vt.format,
                                        vt.width, vt.height, vt.mipmaps,
@@ -9441,6 +9468,15 @@ int rsx_draw_engine_vp_hdrs(const u32* const* w, const u32* cnt, u32 nh)   /* 0:
     rsx_dispatch_vp_hdrs(&g.rsx, w, cnt, nh);
     return 1;
 }
+/* (Dead Souls, PC port) rsx_split_draw_run's twin when the RSX is not split */
+void rsx_draw_engine_draw_run(int indexed, u32 first, u32 count)
+{
+    if (!g.ready) return;
+    g.rsx.pair_packets++;
+    if (indexed) { if (g.rsx.sink.draw_index_array) g.rsx.sink.draw_index_array(g.rsx.sink.user, &g.rsx, first, count); }
+    else if (g.rsx.sink.draw_arrays) g.rsx.sink.draw_arrays(g.rsx.sink.user, &g.rsx, first, count);
+}
+
 void rsx_draw_engine_burst(u32 method, int incr, const u32* be_words, u32 count)
 {
     if (!g.ready) return;
@@ -9499,7 +9535,8 @@ int rsx_draw_engine_write_back_to(int local, u32 offset, u32 pitch, int dst_loca
      * targets only, 2 depth only (bisecting); unset or 3 is both. */
     static int on = -1;
     if (on < 0) { const char* e = getenv("PS3RECOMP_ENG_WRITEBACK"); on = e ? atoi(e) : 3; }
-    if (!on) return 0;
+    if (!on && !s_wb_force) return 0;
+    const int on_saved = on; if (s_wb_force) on = 3;   /* (Dead Souls) PS3_RSX_CAP: everything, whatever the setting */
     const u32 location = local ? RSX_LOCATION_LOCAL : RSX_LOCATION_MAIN;
     int wrote = 0;
     static int log_on = -1, logged;
@@ -9574,6 +9611,7 @@ int rsx_draw_engine_write_back_to(int local, u32 offset, u32 pitch, int dst_loca
                     location, z->offset, z->w, z->h, row); }
         break;
     }
+    on = on_saved;
     return wrote;
 }
 
@@ -9623,4 +9661,55 @@ u32 rsx_draw_engine_readback_center(void)
      * a host comparing the two wants them in the same order. */
     return ((u32)px[3] << 24) | ((u32)px[0] << 16) |
            ((u32)px[1] << 8)  |  (u32)px[2];
+}
+
+/* (Dead Souls 2026-12-19) PS3_RSX_CAP / PS3_RSX_REPLAY (rsx_split.c): the display buffer a present shows */
+u32 rsx_draw_engine_last_flip_buffer(void) { return g.last_flip_buffer; }
+void rsx_draw_engine_set_last_flip_buffer(u32 id) { g.last_flip_buffer = id & 7u; }
+/* (Dead Souls 2026-12-19) PS3_RSX_REPLAY: which surface a present of `buf` would show, and why */
+void rsx_draw_engine_present_debug(u32 buf)
+{
+    for (u32 b = 0; b < 8; b++)
+        if (g.display_buffers[b].valid)
+            fprintf(stderr, "[rsx-replay] display buffer %u: location %u offset 0x%08X %ux%u pitch %u\n", b, g.display_buffers[b].location,
+                    g.display_buffers[b].offset, g.display_buffers[b].width, g.display_buffers[b].height, g.display_buffers[b].pitch);
+    const u32 s = eng_present_surface(buf);
+    if (s < g.n_surfaces)
+        fprintf(stderr, "[rsx-replay] a present of buffer %u shows surface %u: location %u offset 0x%08X %ux%u stamp %u\n", buf, s,
+                g.surfaces[s].location, g.surfaces[s].offset, g.surfaces[s].w, g.surfaces[s].h, g.surfaces[s].stamp);
+    else fprintf(stderr, "[rsx-replay] a present of buffer %u: no surface\n", buf);
+}
+
+/* (Dead Souls 2026-12-19) PS3_RSX_CAP: every render target the engine holds, into guest memory, before the
+ * capture copies it -- a frame reads targets earlier frames drew (the exposure the title ping-pongs between two
+ * small targets), and with the write-back off (PS3RECOMP_ENG_WRITEBACK=0) those exist only on the GPU.
+ * Only what the write-back can store (8-bit colour, depth at its own size). Returns the targets written. */
+int rsx_draw_engine_cap_write_back_all(void)
+{
+    if (!g.ready) return 0;
+    int n = 0;
+    s_wb_force = 1;
+    for (u32 i = 0; i < g.n_surfaces; i++) {
+        const eng_surface* sf = &g.surfaces[i];
+        if (!sf->handle || sf->fmt != RSX_BE_FMT_R8G8B8A8) continue;
+        n += rsx_draw_engine_write_back(sf->location == RSX_LOCATION_LOCAL, sf->offset, 0);
+    }
+    for (u32 i = 0; i < g.n_zdepths; i++) {
+        const eng_zdepth* z = &g.zdepths[i];
+        if (!z->handle || !z->had_write) continue;
+        n += rsx_draw_engine_write_back(z->location == RSX_LOCATION_LOCAL, z->offset, 0);
+    }
+    s_wb_force = 0;
+    return n;
+}
+
+/* (Dead Souls 2026-12-19) PS3_RSX_REPLAY: forget every colour target, so the replayed frame makes its own,
+ * seeded from the captured memory (eng_surface_seed), instead of drawing over this run's. */
+void rsx_draw_engine_drop_surfaces(void)
+{
+    if (!g.ready) return;
+    if (g.be->submit_and_wait) g.be->submit_and_wait(g.be->user, RSX_BE_FLUSH_GUEST_REFERENCE);
+    for (u32 i = 0; i < g.n_surfaces; i++)
+        if (g.surfaces[i].handle) { g.be->color_target_release(g.be->user, g.surfaces[i].handle); g.surfaces[i].handle = 0; }
+    s_surf_gen++;
 }

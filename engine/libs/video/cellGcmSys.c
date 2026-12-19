@@ -226,6 +226,68 @@ int pxn_emit_burst(u32 ctx_ea, u32 method, int incr, u32 first, u32 src_ea, u32 
     pxn_stats();
     return 1;
 }
+/* ---- (Dead Souls, PC port, 2026-12-19) the renderer's draw calls -------------------------------------
+ * The game's two draw functions (0x00EABA74 indexed, 0x00EBEA48 arrays, lifted, hooked in the module) call
+ * these instead of writing BEGIN / index or vertex runs / END into the command buffer: the draw is ONE call
+ * of the PC renderer, carried in order by the record channel above (the FIFO gets only the 2-word marker,
+ * so it stays ordered with the state the not-yet-ported functions still write as commands).
+ * Record: [pos][PXN_DRAW_IDX or PXN_DRAW_ARR][4][prim][a][b][count]: indexed a = the index buffer's offset,
+ * b = its location | type; arrays a = first vertex. DS_PC_DRAW=1 on (default 0). */
+#define PXN_DRAW_IDX 0x7FFF0002u   /* bit 1 set: never a burst record's method word */
+#define PXN_DRAW_ARR 0x7FFF0006u
+static unsigned long s_pcd_n[2], s_pcd_fb;
+int ps3pc_draw_on(void)
+{
+    static int on = -1;
+    if (__builtin_expect(on < 0, 0)) { const char* e = getenv("DS_PC_DRAW"); on = e && *e == '1';
+        if (on) fprintf(stderr, "[pc-draw] the game's draw functions call the renderer directly (DS_PC_DRAW)\n"); }
+    return on;
+}
+/* the marker goes at `at` (the caller's position in the context's buffer, 8 bytes it has room for); 1 = done,
+ * 0 = the caller writes its commands as before (not the main ring, another thread, no record room) */
+int ps3pc_draw(u32 ctx_ea, u32 at, int indexed, u32 prim, u32 a, u32 b, u32 count)
+{
+    { const u32 c = ctx_ea ? pxr(ctx_ea + 8) : 0; const u32 bg = ctx_ea ? pxr(ctx_ea) : 0;
+      if (!c || bg < s_pxn_ring_lo || c >= s_pxn_ring_hi || c < s_pxn_ring_lo || at < s_pxn_ring_lo || at + 8u > s_pxn_ring_hi) { s_pcd_fb++; return 0; } }
+    if (!ctx_ea || ctx_ea != __atomic_load_n(&s_pxn_main_ctx, __ATOMIC_ACQUIRE)) { s_pcd_fb++; return 0; }
+    if (!pxn_producer_ok()) { s_pcd_fb++; return 0; }
+    const u32 need = 7u;
+    u32 h = s_pxn_head;
+    const u32 tail = __atomic_load_n(&s_pxn_tail, __ATOMIC_ACQUIRE);
+    const u32 room = PXN_N - (h & (PXN_N - 1u));
+    const u32 pad = room < need ? room : 0u;
+    if (h + pad + need - tail > PXN_N - (PXN_N >> 3)) { s_pcd_fb++; return 0; }
+    if (pad) { s_pxn_ring[h & (PXN_N - 1u)] = PXN_PAD; h += pad; }
+    const u32 p0 = h;
+    u32* r = &s_pxn_ring[h & (PXN_N - 1u)];
+    r[0] = p0; r[1] = indexed ? PXN_DRAW_IDX : PXN_DRAW_ARR; r[2] = 4u;
+    r[3] = prim; r[4] = a; r[5] = b; r[6] = count;
+    __atomic_store_n(&s_pxn_head, h + need, __ATOMIC_RELEASE);
+    pxw(at, 0xFEAC0000u | (1u << 2)); pxw(at + 4u, p0);
+    s_pcd_n[indexed ? 0 : 1]++;
+    { static unsigned long long t0; static unsigned tick;
+      if (!(++tick & 4095u)) { const unsigned long long now = ps3_ms_now(); if (!t0) t0 = now;
+          if (now - t0 >= 5000u) { t0 = now;
+              fprintf(stderr, "[pc-draw] 5 s: %lu indexed, %lu arrays direct; %lu not taken\n", s_pcd_n[0], s_pcd_n[1], s_pcd_fb);
+              s_pcd_n[0] = s_pcd_n[1] = s_pcd_fb = 0; } } }
+    return 1;
+}
+void rsx_split_draw_run(int indexed, u32 first, u32 count);
+void rsx_draw_engine_draw_run(int indexed, u32 first, u32 count);
+/* the renderer side of one draw: for now the engine still keeps its state as the RSX register file, so the
+ * draw's state goes there exactly as the commands left it (vertex base index 0, the index buffer), and the
+ * draw itself is one run of `count` (the engine merged the 256-wide runs back into this anyway) */
+static void pxn_apply_draw(const u32* r, int split)
+{
+    const int idx = r[1] == PXN_DRAW_IDX;
+    const u32 prim = r[3], a = r[4], b = r[5], count = r[6];
+    void (*meth)(u32, u32) = split ? rsx_split_method : rsx_draw_engine_method;
+    meth(0x1714u, 0u);
+    if (idx) { meth(0x181Cu, a); meth(0x1820u, b); }
+    meth(0x1808u, prim);
+    if (count) { if (split) rsx_split_draw_run(idx, idx ? 0u : a, count); else rsx_draw_engine_draw_run(idx, idx ? 0u : a, count); }
+    meth(0x1808u, 0u);
+}
 /* check mode: the original wrote [c0, c1) of the FIFO -- an optional NOP pad word, then the header and its
  * words; compare with the record this call would have made */
 void pxn_check_burst(u32 c0, u32 c1, u32 method, int incr, u32 first, const u8* src_be, u32 nsrc)
@@ -441,7 +503,8 @@ static void pxn_apply(u32 n, u32 p, int split)
         if (r[0] != q || head - q > PXN_N) { static int e; if (e++ < 10) fprintf(stderr, "[pxn] marker for records at %08X: %s (get %08X)\n", q, head - q > PXN_N ? "lapped" : "not there", s_fifo_getoff); return; }
         const u32 method = r[1] & 0x1FFFCu, cnt = r[2];
         const int incr = (r[1] >> 31) != 0;
-        if (split) rsx_split_burst(method, incr, &r[3], cnt);
+        if (r[1] == PXN_DRAW_IDX || r[1] == PXN_DRAW_ARR) pxn_apply_draw(r, split);
+        else if (split) rsx_split_burst(method, incr, &r[3], cnt);
         else       rsx_draw_engine_burst(method, incr, &r[3], cnt);
         q += 3u + cnt;
         s_pxn_applied++;
@@ -2894,6 +2957,7 @@ static void gcm_rsx_process_fifo_unlocked(void)
      * by s_gcm_ctx_out_ea, which stays 0 on that path. */
     if (!s_gcm_context_ea && !s_gcm_syscall_mode) return;
     if (!s_inited) { rsx_state_init(&s_state); s_inited = 1; }
+    { extern void rsx_split_replay_maybe(void); rsx_split_replay_maybe(); }   /* (Dead Souls) PS3_RSX_REPLAY: never returns once it runs */
 
     /* Walk the FIFO exactly like the RSX: chase the guest-written `put` (an IO
      * offset in the control register), decoding method headers and following
@@ -5651,3 +5715,61 @@ void cellGcm_syscall_set_fifo(u32 put, u32 get)
 
 /* (Dead Souls) the walker's position, for diagnostics declared before s_fifo_getoff */
 u32 gcm_fifo_getoff_now(void) { return s_fifo_getoff; }
+
+/* (Dead Souls 2026-12-19) PS3_RSX_CAP / PS3_RSX_REPLAY (rsx_split.c): the gcm state a captured frame
+ * needs to be drawn again -- display buffers, config, tiles, zcull and the IO mapping -- and the guest
+ * ranges the RSX can read (local memory and every IO-mapped range). */
+#define GCM_CAP_PARTS(X) X(s_display_buffers) X(s_display_buffer_set) X(s_config) X(s_tiles) X(s_zcull) \
+                         X(s_io_mappings) X(s_io_mapping_count) X(s_io_address_table) X(s_ea_address_table)
+size_t gcm_cap_state_size(void)
+{
+    size_t n = 0;
+#define GCM_CAP_SZ(v) n += sizeof(v);
+    GCM_CAP_PARTS(GCM_CAP_SZ)
+#undef GCM_CAP_SZ
+    return n;
+}
+void gcm_cap_state_save(void* out)
+{
+    u8* p = (u8*)out;
+#define GCM_CAP_SAVE(v) memcpy(p, &(v), sizeof(v)); p += sizeof(v);
+    GCM_CAP_PARTS(GCM_CAP_SAVE)
+#undef GCM_CAP_SAVE
+}
+/* 1 = it differed from the live state (and now holds the captured one) */
+int gcm_cap_state_load(const void* in)
+{
+    const u8* p = (const u8*)in;
+    int differ = 0;
+#define GCM_CAP_LOAD(v) if (memcmp(&(v), p, sizeof(v))) { differ = 1; fprintf(stderr, "[rsx-replay] gcm %s differs from this run: the captured one\n", #v); } \
+                        memcpy(&(v), p, sizeof(v)); p += sizeof(v);
+    GCM_CAP_PARTS(GCM_CAP_LOAD)
+#undef GCM_CAP_LOAD
+    if (differ) { gcm_xlate_moved(); gcm_spu_put_box_update(); }
+    return differ;
+}
+int gcm_cap_regions(u32* ea, u32* size, int max)
+{
+    int n = 0;
+    if (s_config.localSize && n < max) { ea[n] = s_config.localAddress; size[n] = s_config.localSize; n++; }
+    for (int i = 0; i < CELL_GCM_MAX_IO_MAPPINGS && n < max; i++)
+        if (s_io_mappings[i].active && s_io_mappings[i].size) { ea[n] = s_io_mappings[i].ea; size[n] = s_io_mappings[i].size; n++; }
+    return n;
+}
+/* ...and the 2D engines' registers (NV3062 / NV3089 / NV309E), which a frame's blits read and change:
+ * taken at the frame's start, put back before every replay */
+size_t gcm_cap_2d_size(void) { return sizeof s_gcm2d + sizeof s_nv3089 + sizeof s_nv309e; }
+void gcm_cap_2d_save(void* out)
+{
+    u8* p = (u8*)out;
+    memcpy(p, &s_gcm2d, sizeof s_gcm2d); p += sizeof s_gcm2d;
+    memcpy(p, &s_nv3089, sizeof s_nv3089); p += sizeof s_nv3089;
+    memcpy(p, &s_nv309e, sizeof s_nv309e);
+}
+void gcm_cap_2d_load(const void* in)
+{
+    const u8* p = (const u8*)in;
+    memcpy(&s_gcm2d, p, sizeof s_gcm2d); p += sizeof s_gcm2d;
+    memcpy(&s_nv3089, p, sizeof s_nv3089); p += sizeof s_nv3089;
+    memcpy(&s_nv309e, p, sizeof s_nv309e);
+}

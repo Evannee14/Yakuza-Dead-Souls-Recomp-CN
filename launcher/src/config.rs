@@ -134,11 +134,13 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         name: "High",
-        about: "For powerful PCs: 1440p, high shadows, 2x MSAA, 60 FPS.",
+        about: "For powerful PCs: 1440p, high shadows, SMAA, 60 FPS.",
         apply: |s| {
             s.resolution = "1440p".into();
             s.shadows = "2".into();
-            s.msaa = "2".into();
+            /* MSAA off (2026-12-19): a tester's MSAA 4x session built pipelines without end (shader
+             * stutters); it stays a manual option until that is understood */
+            s.msaa = "off".into();
             s.aa = "smaa".into();
             s.fps = "60".into();
             s.pedestrians = "reduced".into();

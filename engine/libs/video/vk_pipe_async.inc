@@ -223,7 +223,7 @@ static int vk_pw_from(const vk_eng_pipe* P, u32 t, u32 k, int neg, vk_pw_rec* r)
     r->vs = P->key[0];
     r->fs = P->key[neg ? 2 : 1];
     r->rs = P->rs;
-    r->nslots = P->nslots; r->stride = P->stride; r->rt_count = P->rt_count;
+    r->nslots = P->nslots; r->stride = P->stride; r->rt_count = P->rt_count | (P->fi << 8);   /* (kzf) as vk_ev_in */
     r->sblend = P->sblend; r->fbf_in = P->fbf_in;
     r->topo = t; r->vk_idx = k; r->neg = neg ? 1u : 0u;
     r->ctx = s_pw.ctx;
@@ -801,7 +801,8 @@ static void vk_pa_start(void)
         if (!s_sc.fp_done && s_sc.on) vk_sc_fingerprint(s_g.spv, VK_SPV_WORDS);
         else if (!s_sc.on) { u32 n = 0; (void)rsx_hlsl_to_spirv(kVkScCanaryVS, RSX_SHADER_STAGE_VERTEX, s_g.spv,
                                                                  VK_SPV_WORDS, &n, s_g.log, sizeof s_g.log); }
-        for (u32 n = 1; n <= RSX_BE_MAX_COLOR_TARGETS; n++) (void)vk_eng_render_pass(n);
+        for (u32 n = 1; n <= RSX_BE_MAX_COLOR_TARGETS; n++)
+            for (u32 f = 0; f < VK_EFMT_N; f++) (void)vk_eng_render_pass_f(f, n);   /* (kzf) */
     }
     s_pw.ctx = vk_pw_ctx();
     s_pw.run = 1;
@@ -1070,7 +1071,7 @@ static VkPipeline vk_pa_variant(vk_eng_pipe* P, u32 t, u32 k, int neg, VkPipelin
 static void vk_pa_queue(vk_eng_pipe* P)
 {
     vk_pa_start();
-    (void)vk_eng_render_pass(P->rt_count);               /* the workers only read render passes */
+    (void)vk_eng_render_pass_f(P->fi, P->rt_count);      /* the workers only read render passes */
     if (__atomic_load_n(&s_pa.nrun, __ATOMIC_ACQUIRE) <= 0) {
         P->pa_job = 3;
         vk_pa_run(P, s_g.spv, s_g.log, sizeof s_g.log, 0);

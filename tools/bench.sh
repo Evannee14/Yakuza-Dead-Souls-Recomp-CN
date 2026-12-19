@@ -31,7 +31,7 @@ for i in $(seq 1 "$N"); do
     P=""; for p in $(pgrep -f "deadsouls-lle/work/build/KenzanRecomp"); do case " $pre " in *" $p "*) ;; *) P=$p;; esac; done
     [ -z "$P" ] && { echo -1 > "$B/.cpu"; exit 0; }
     a=$(awk '{print $14+$15}' /proc/$P/stat 2>/dev/null)
-    if [ $PROF = 1 ]; then nix-shell -p perf --run "perf record -F 499 -p $P -o $B/$LABEL-$i.perf -- sleep $M" >/dev/null 2>&1
+    if [ $PROF = 1 ]; then nix-shell -p perf --run "perf record -F 499 ${BENCH_PERF_ARGS:-} -p $P -o $B/$LABEL-$i.perf -- sleep $M" >/dev/null 2>&1
     else sleep "$M"; fi
     b=$(awk '{print $14+$15}' /proc/$P/stat 2>/dev/null)
     echo $(( (b - a) * 100 / M / CLK )) > "$B/.cpu" ) &

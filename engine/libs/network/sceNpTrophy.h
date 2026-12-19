@@ -18,22 +18,42 @@ extern "C" {
 /* ---------------------------------------------------------------------------
  * Error codes
  * -----------------------------------------------------------------------*/
-#define SCE_NP_TROPHY_ERROR_NOT_INITIALIZED         0x80551601
-#define SCE_NP_TROPHY_ERROR_ALREADY_INITIALIZED     0x80551602
-#define SCE_NP_TROPHY_ERROR_INVALID_ARGUMENT        0x80551603
-#define SCE_NP_TROPHY_ERROR_OUT_OF_MEMORY           0x80551604
-#define SCE_NP_TROPHY_ERROR_INVALID_CONTEXT         0x80551605
-#define SCE_NP_TROPHY_ERROR_INVALID_HANDLE          0x80551606
-#define SCE_NP_TROPHY_ERROR_CONTEXT_NOT_REGISTERED  0x80551607
-#define SCE_NP_TROPHY_ERROR_ALREADY_EXISTS          0x80551608
-#define SCE_NP_TROPHY_ERROR_NOT_FOUND               0x80551609
-#define SCE_NP_TROPHY_ERROR_ALREADY_UNLOCKED        0x8055160A
-#define SCE_NP_TROPHY_ERROR_PLATINUM_CANNOT_UNLOCK  0x8055160B
-#define SCE_NP_TROPHY_ERROR_CONTEXT_ALREADY_REG     0x8055160C
-#define SCE_NP_TROPHY_ERROR_INSUFFICIENT_SPACE      0x8055160D
-#define SCE_NP_TROPHY_ERROR_PROCESSING              0x8055160E
-#define SCE_NP_TROPHY_ERROR_ABORT                   0x8055160F
-#define SCE_NP_TROPHY_ERROR_UNKNOWN                 0x805516FF
+/* The console's error codes (libsysutil_np_trophy; values as RPCS3's sceNpTrophy.h lists them). A title
+ * compares results with them: Yakuza: Dead Souls treats ALREADY_UNLOCKED (its unlocks are re-sent at every
+ * load) and SAVEDATA_USER_DOES_NOT_MATCH as success, DISC_IO / DISC_NOT_MOUNTED its own way, and shows
+ * "Failed to unlock Trophy." for anything else -- the invented 0x805516xx codes this file had made it show
+ * that box for every re-sent unlock (2026-12-19). */
+#define SCE_NP_TROPHY_ERROR_ALREADY_INITIALIZED     0x80022901
+#define SCE_NP_TROPHY_ERROR_NOT_INITIALIZED         0x80022902
+#define SCE_NP_TROPHY_ERROR_NOT_SUPPORTED           0x80022903
+#define SCE_NP_TROPHY_ERROR_CONTEXT_NOT_REGISTERED  0x80022904
+#define SCE_NP_TROPHY_ERROR_OUT_OF_MEMORY           0x80022905
+#define SCE_NP_TROPHY_ERROR_INVALID_ARGUMENT        0x80022906
+#define SCE_NP_TROPHY_ERROR_EXCEEDS_MAX             0x80022907
+#define SCE_NP_TROPHY_ERROR_INSUFFICIENT            0x80022909
+#define SCE_NP_TROPHY_ERROR_UNKNOWN_CONTEXT         0x8002290A
+#define SCE_NP_TROPHY_ERROR_INVALID_FORMAT          0x8002290B
+#define SCE_NP_TROPHY_ERROR_PROCESSING_ABORTED      0x8002290F
+#define SCE_NP_TROPHY_ERROR_ABORT                   0x80022910
+#define SCE_NP_TROPHY_ERROR_UNKNOWN_HANDLE          0x80022911
+#define SCE_NP_TROPHY_ERROR_CANNOT_UNLOCK_PLATINUM  0x80022914
+#define SCE_NP_TROPHY_ERROR_ALREADY_UNLOCKED        0x80022915
+#define SCE_NP_TROPHY_ERROR_ALREADY_INSTALLED       0x8002291D
+#define SCE_NP_TROPHY_ERROR_INVALID_TROPHY_ID       0x80022920
+#define SCE_NP_TROPHY_ERROR_INSUFFICIENT_DISK_SPACE 0x80022928
+#define SCE_NP_TROPHY_ERROR_UNKNOWN                 0x800229FF
+/* this file's names, on the console's codes: a context / handle id that is not open is one the library
+ * does not know (UNKNOWN_*, as the console answers it) */
+#define SCE_NP_TROPHY_ERROR_INVALID_CONTEXT         SCE_NP_TROPHY_ERROR_UNKNOWN_CONTEXT
+#define SCE_NP_TROPHY_ERROR_INVALID_HANDLE          SCE_NP_TROPHY_ERROR_UNKNOWN_HANDLE
+#define SCE_NP_TROPHY_ERROR_PLATINUM_CANNOT_UNLOCK  SCE_NP_TROPHY_ERROR_CANNOT_UNLOCK_PLATINUM
+#define SCE_NP_TROPHY_ERROR_INSUFFICIENT_SPACE      SCE_NP_TROPHY_ERROR_INSUFFICIENT_DISK_SPACE
+#define SCE_NP_TROPHY_ERROR_PROCESSING              SCE_NP_TROPHY_ERROR_PROCESSING_ABORTED
+#define SCE_NP_TROPHY_ERROR_ALREADY_EXISTS          SCE_NP_TROPHY_ERROR_ALREADY_INSTALLED
+#define SCE_NP_TROPHY_ERROR_NOT_FOUND               SCE_NP_TROPHY_ERROR_INVALID_TROPHY_ID
+/* RegisterContext on a context already registered: the console has no code named for it; ALREADY_INSTALLED
+ * is the nearest */
+#define SCE_NP_TROPHY_ERROR_CONTEXT_ALREADY_REG     SCE_NP_TROPHY_ERROR_ALREADY_INSTALLED
 
 /* ---------------------------------------------------------------------------
  * Constants
