@@ -1,0 +1,113 @@
+"""Build the Chinese menus' text patch (PS3_TEXT_PATCH, engine runtime/prx/text_patch.h) from our translation tables
+and the player's EBOOT.
+
+    python -I make_patch.py --eboot <EBOOT.elf or EBOOT_60.elf> --out <patch> [table ...]
+
+Tables (default: every translation/cn/menus/*.txt): lines `addr<TAB>Chinese`, addr = the guest address of an English
+string in the US EBOOT (BLUS30826 v1.00; EBOOT.elf and EBOOT_60.elf share their read-only data), `\\n` for a line
+break, tags such as <Sign:D> or %d kept as they are. # starts a comment line.
+
+Each Chinese string is encoded for the CN font (cnfont.py) and must fit in the English string's bytes plus the zero
+padding before the next string (one NUL kept). The patch carries the English bytes, so the engine writes an entry
+only over the text it was made for: it is game text and stays out of git (build it at install time).
+"""
+import argparse
+import glob
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import cnfont  # noqa: E402
+
+MENUS = os.path.normpath(os.path.join(HERE, "..", "..", "translation", "cn", "menus"))
+
+
+class Elf:
+    def __init__(self, path):
+        self.b = open(path, "rb").read()
+        b = self.b
+        ph = struct.unpack_from(">Q", b, 0x20)[0]
+        n = struct.unpack_from(">H", b, 0x38)[0]
+        self.segs = [struct.unpack_from(">IIQQQQQQ", b, ph + i * 56) for i in range(n)]
+
+    def off(self, va):
+        for t, _, o, v, _, fs, _, _ in self.segs:
+            if t == 1 and v <= va < v + fs:
+                return o + va - v
+        raise ValueError(f"{va:#x} is not in the EBOOT's loaded data")
+
+
+def text_byte(c):
+    return 0x20 <= c < 0x7F or c == 10 or c >= 0x80
+
+
+def is_string_start(b, o):
+    """a string begins at file offset o: printable, after a NUL or on a 4-byte boundary, NUL-terminated"""
+    if not 0x20 <= b[o] < 0x7F:
+        return False
+    j = o
+    while text_byte(b[j]):
+        j += 1
+    return b[j] == 0 and j - o >= 2
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--eboot", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("tables", nargs="*")
+    a = ap.parse_args()
+    tables = a.tables or sorted(glob.glob(os.path.join(MENUS, "*.txt")))
+    elf = Elf(a.eboot)
+    b = elf.b
+    lines, bad, used = [], 0, set()
+    for t in tables:
+        for n, line in enumerate(open(t, encoding="utf-8"), 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            where = f"{os.path.basename(t)}:{n}"
+            addr, zh = line.split("\t", 1)
+            va = int(addr, 16)
+            o = elf.off(va)
+            if not ((b[o - 1] == 0 or va % 4 == 0) and is_string_start(b, o)):
+                print(f"{where}: no English string at {addr}")
+                bad += 1
+                continue
+            j = o
+            while b[j]:
+                j += 1
+            room = j - o
+            z = room + 1
+            while b[o + z] == 0:
+                z += 1
+            if is_string_start(b, o + z):   # zero padding before the next string
+                room = z - 1
+            try:
+                zb = cnfont.enc(zh.replace("\\n", "\n"))
+            except KeyError as e:
+                print(f"{where}: {e.args[0]}")
+                bad += 1
+                continue
+            if len(zb) > room:
+                print(f"{where}: {addr} too long, {len(zb)} bytes for {room}: {zh}")
+                bad += 1
+                continue
+            used.update(c for c in zh if not c.isascii())
+            orig = b[o:o + room + 1]
+            lines.append(f"{va:08x} {orig.hex()} {(zb + bytes(room + 1 - len(zb))).hex()}")
+    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
+        f.write("kenzan-text-patch 1\n")
+        f.write("# Yakuza: Dead Souls (BLUS30826) Chinese menus; font and terms: the Chinese patch by 美希命\n")
+        f.write("[EBOOT]\n" + "\n".join(lines) + "\n")
+    print(f"{a.out}: {len(lines)} entries, {bad} problems, {len(used)} distinct characters")
+    unchecked = "".join(sorted(c for c in used if c not in cnfont.CHECKED))
+    if unchecked:
+        print(f"{len(unchecked)} characters not yet checked by eye (charsheet.py, then checked.tsv): {unchecked}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
