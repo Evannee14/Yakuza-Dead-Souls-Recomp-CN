@@ -1,0 +1,12 @@
+# addr<TAB>Chinese: other US-only lines near the chatter (battle hints, Haruka), our translation from the English;
+# 美希命's 狙击步枪, 手榴弹, 叔叔.
+011315d8	别让它过热！
+011315f0	也要让它冷却一下！
+01131618	它快撑不住了！
+01131648	升上去了！
+01131658	用狙击步枪！
+0113167c	拿手榴弹招呼他！
+01131694	安息吧！
+01134308	叔叔，你成功了！
+01134320	你好厉害！
+01134330	叔叔……
