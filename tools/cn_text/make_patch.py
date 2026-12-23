@@ -5,7 +5,8 @@ and the player's EBOOT.
 
 Tables (default: every translation/cn/menus/*.txt): lines `addr<TAB>Chinese`, addr = the guest address of an English
 string in the US EBOOT (BLUS30826 v1.00; EBOOT.elf and EBOOT_60.elf share their read-only data), `\\n` for a line
-break, tags such as <Sign:D> or %d kept as they are. # starts a comment line.
+break, tags such as <Sign:D> or %d kept as they are, {xxxx} a raw font code. # starts a comment line. Tables are
+read in name order; a later table's line replaces an earlier one's for the same address.
 
 Each Chinese string is encoded for the CN font (cnfont.py) and must fit in the English string's bytes plus the zero
 padding before the next string (one NUL kept). The patch carries the English bytes, so the engine writes an entry
@@ -53,6 +54,21 @@ def is_string_start(b, o):
     return b[j] == 0 and j - o >= 2
 
 
+def string_room(b, o):
+    """bytes a replacement may take at file offset o: the string's own bytes plus the zero padding before the next
+    string, one NUL kept"""
+    j = o
+    while b[j]:
+        j += 1
+    room = j - o
+    z = room + 1
+    while b[o + z] == 0:
+        z += 1
+    if is_string_start(b, o + z):   # zero padding before the next string
+        room = z - 1
+    return room
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--eboot", required=True)
@@ -62,7 +78,7 @@ def main():
     tables = a.tables or sorted(glob.glob(os.path.join(MENUS, "*.txt")))
     elf = Elf(a.eboot)
     b = elf.b
-    lines, bad, used = [], 0, set()
+    lines, bad, used, over = {}, 0, set(), 0
     for t in tables:
         for n, line in enumerate(open(t, encoding="utf-8"), 1):
             line = line.rstrip("\n")
@@ -76,15 +92,7 @@ def main():
                 print(f"{where}: no English string at {addr}")
                 bad += 1
                 continue
-            j = o
-            while b[j]:
-                j += 1
-            room = j - o
-            z = room + 1
-            while b[o + z] == 0:
-                z += 1
-            if is_string_start(b, o + z):   # zero padding before the next string
-                room = z - 1
+            room = string_room(b, o)
             try:
                 zb = cnfont.enc(zh.replace("\\n", "\n"))
             except KeyError as e:
@@ -97,13 +105,15 @@ def main():
                 continue
             used.update(c for c in zh if not c.isascii())
             orig = b[o:o + room + 1]
-            lines.append(f"{va:08x} {orig.hex()} {(zb + bytes(room + 1 - len(zb))).hex()}")
+            over += va in lines     # a later table replaces an earlier one's line
+            lines[va] = f"{va:08x} {orig.hex()} {(zb + bytes(room + 1 - len(zb))).hex()}"
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write("kenzan-text-patch 1\n")
         f.write("# Yakuza: Dead Souls (BLUS30826) Chinese menus; font and terms: the Chinese patch by 美希命\n")
-        f.write("[EBOOT]\n" + "\n".join(lines) + "\n")
-    print(f"{a.out}: {len(lines)} entries, {bad} problems, {len(used)} distinct characters")
-    unchecked = "".join(sorted(c for c in used if c not in cnfont.CHECKED))
+        f.write("[EBOOT]\n" + "\n".join(lines[va] for va in sorted(lines)) + "\n")
+    print(f"{a.out}: {len(lines)} entries ({over} replaced by a later table), {bad} problems, "
+          f"{len(used)} distinct characters")
+    unchecked = "".join(sorted(c for c in used if not cnfont.known(c)))
     if unchecked:
         print(f"{len(unchecked)} characters not yet checked by eye (charsheet.py, then checked.tsv): {unchecked}")
     return 1 if bad else 0

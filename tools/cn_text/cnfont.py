@@ -19,6 +19,7 @@ DATA = os.path.normpath(os.path.join(HERE, "..", "..", "translation", "cn", "fon
 _map = {}        # char -> (code bytes, score, how)
 _code = {}       # code bytes -> char (decoding)
 CHECKED = set()  # characters whose encoding was checked by eye
+KEPT = set()     # codes whose cell still draws the JIS character (the CN patch did not redraw it)
 
 
 def _rows(name):
@@ -35,6 +36,8 @@ def _load():
     best = {}
     for r in _rows("cnfont.tsv"):
         code, changed, ch, score = r[0], r[1], r[2], float(r[3] or 0)
+        if changed == "0":
+            KEPT.add(bytes.fromhex(code))
         _code[bytes.fromhex(code)] = ch or (r[6] if len(r) > 6 else "")
         if not ch:
             continue
@@ -46,7 +49,8 @@ def _load():
     for name in ("checked.tsv", "fixes.tsv"):
         for code, ch in (r[:2] for r in _rows(name)):
             b = bytes.fromhex(code)
-            _map[ch] = (b, 1.0, "checked")
+            if ch not in CHECKED:      # a character drawn in two cells: the first checked code encodes it
+                _map[ch] = (b, 1.0, "checked")
             _code[b] = ch
             CHECKED.add(ch)
 
@@ -54,6 +58,20 @@ def _load():
 _load()
 
 FULLWIDTH = {" ": "\u3000"}
+
+
+def _kept_jis(c):
+    """c's own Shift-JIS code, when the CN font still draws c there"""
+    try:
+        b = c.encode("cp932")
+    except UnicodeEncodeError:
+        return None
+    return b if b in KEPT else None
+
+
+def known(c):
+    """the font draws c where enc puts it: checked by eye, a kept JIS glyph, or ASCII"""
+    return c.isascii() or c in CHECKED or _kept_jis(FULLWIDTH.get(c, c)) is not None
 
 
 def _jis_symbol(c):
@@ -68,9 +86,17 @@ def _jis_symbol(c):
 
 
 def enc(text, report=None):
-    """Chinese text (ASCII passes through: tags such as <Sign:D>, %d, \\n) -> CN-font Shift-JIS bytes."""
+    """Chinese text (ASCII passes through: tags such as <Sign:D>, %d, \\n) -> CN-font Shift-JIS bytes.
+    {xxxx} (4 hex digits) is a raw font code, for text taken as it is from the CN patch."""
     out = bytearray()
-    for c in text:
+    i = 0
+    while i < len(text):
+        c = text[i]
+        i += 1
+        if c == "{" and len(text) >= i + 5 and text[i + 4] == "}" and all(x in "0123456789abcdef" for x in text[i:i + 4]):
+            out += bytes.fromhex(text[i:i + 4])
+            i += 5
+            continue
         if c.isascii():
             out += c.encode()
             continue
@@ -78,7 +104,7 @@ def enc(text, report=None):
         if c in _map and _map[c][2] == "checked":
             b = _map[c][0]
         else:
-            b = _jis_symbol(c)
+            b = _jis_symbol(c) or _kept_jis(c)
             if b is None:
                 if c not in _map:
                     raise KeyError(f"the CN font has no {c!r} (in {text!r})")
