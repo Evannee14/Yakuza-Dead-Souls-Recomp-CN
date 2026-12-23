@@ -1,0 +1,24 @@
+# encoding: utf-8
+# addr<TAB>text: the system dialogs and save-data labels 51_dialogs.txt does not cover, our translation (UTF-8: the
+# engine's overlay draws them with a PC font; 3 bytes a character, so some are short).
+0113441c	不保存系统数据继续游戏吗？\n（设置与通关数据不会保存。）
+011344f4	正在安装游戏数据。\n（硬盘指示灯闪烁时，请勿关闭电源或取出光盘。）
+01134574	游戏数据已损坏。\n请退出游戏并删除游戏数据。
+01134674	安装失败。\n请重新启动游戏后再试。
+011346e4	删除其他数据
+01134704	保存进度吗？
+011348f8	正在检查奖杯
+01134b54	检测到如龙见参系统数据。\n获得礼物“祇园铃”。
+01134c00	检测到如龙４系统数据。\n获得礼物“金主护身符”。
+01134c78	取消更新。
+01134cfc	奖杯解锁失败。\n(%08x)
+01134d20	登录PlayStation®Network？
+01134d70	未登录PlayStation®Network。
+01134e58	已与PlayStation®Network断开连接。\n重新登录前，无法使用网络排行榜或上传分数。
+01134ee0	正在从PlayStation®Network获取票据信息。
+01134f38	从PlayStation®Network获取票据失败。
+01135510	存档%02d
+01135534	系统档
+01135548	YAKUZA: Dead Souls系统数据
+01135570	创建系统数据
+011355d8	没有系统数据。
