@@ -15,6 +15,7 @@ padding before the next string (one NUL kept). The patch carries the English byt
 only over the text it was made for: it is game text and stays out of git (build it at install time).
 """
 import argparse
+import re
 import glob
 import os
 import struct
@@ -43,7 +44,7 @@ class Elf:
 
 
 def text_byte(c):
-    return 0x20 <= c < 0x7F or c == 10 or c >= 0x80
+    return 0x20 <= c < 0x7F or c in (9, 10) or c >= 0x80
 
 
 def is_string_start(b, o):
@@ -101,6 +102,11 @@ def main():
                 zb = zh.replace("\\n", "\n").encode("utf-8") if utf8 else cnfont.enc(zh.replace("\\n", "\n"))
             except KeyError as e:
                 print(f"{where}: {e.args[0]}")
+                bad += 1
+                continue
+            fmt = re.compile(rb"%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]")
+            if fmt.findall(b[o:o + room].split(b"\0")[0]) != fmt.findall(zb):
+                print(f"{where}: {addr} printf arguments differ from the English string's: {zh}")
                 bad += 1
                 continue
             if len(zb) > room:
