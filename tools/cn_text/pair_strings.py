@@ -65,11 +65,27 @@ class Elf:
 
 
 def sjis_ok(t):
+    """valid Shift-JIS, or UTF-8 (the JP EBOOT keeps the system dialogs' text in UTF-8)"""
+    for enc in ("cp932", "utf-8"):
+        try:
+            t.decode(enc)
+            return True
+        except UnicodeDecodeError:
+            pass
+    return False
+
+
+def is_utf8_text(b):
+    """UTF-8 with multi-byte characters (CN system-dialog text), not CN-font Shift-JIS"""
+    if not any(c >= 0xE0 for c in b):
+        return False
     try:
-        t.decode("cp932")
-        return True
+        t = b.decode("utf-8")
     except UnicodeDecodeError:
         return False
+    # every non-ASCII character CJK, kana, full-width or common punctuation (CN-font bytes can decode by chance)
+    return all(ord(c) < 0x80 or 0x2000 <= ord(c) < 0x2070 or 0x3000 <= ord(c) < 0x3100 or 0x4E00 <= ord(c) < 0xA000
+               or 0xFF00 <= ord(c) < 0xFFF0 or c in "®©™" for c in t)
 
 
 def textish(t, jp):
@@ -166,7 +182,9 @@ def cn_side(jp, cn, lo):
 
 def cn_text(b):
     """CN-font bytes -> table text: a character where its glyph is known (checked by eye, or a kept JIS glyph), else
-    the raw code as {xxxx}"""
+    the raw code as {xxxx}; UTF-8 text (system dialogs) as it is"""
+    if is_utf8_text(b):
+        return b.decode("utf-8").replace("\n", "\\n")
     out, i = [], 0
     while i < len(b):
         c = b[i]
@@ -186,7 +204,7 @@ def cn_text(b):
 
 
 def show(t, jp):
-    s = t.decode("cp932", "replace") if jp else "".join(chr(c) if c < 0x80 else "\\x%02x" % c for c in t)
+    s = (t.decode("utf-8") if is_utf8_text(t) else t.decode("cp932", "replace")) if jp else "".join(chr(c) if c < 0x80 else "\\x%02x" % c for c in t)
     return s.replace("\n", "\\n").replace("\t", " ")
 
 
@@ -373,6 +391,7 @@ def main():
     ap.add_argument("--cn", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--table")
+    ap.add_argument("--table-utf8", help="the UTF-8 (system dialog) pairs, `# encoding: utf-8` table")
     ap.add_argument("--hand", help="pairs made by hand: jp_addr<TAB>us_addr lines, us_addr - = no pair (translation/cn/pairs_hand.tsv)")
     ap.add_argument("--candidates", help="for pairing by hand: each unpaired CN string with the US strings near it")
     ap.add_argument("--skip", default="", help="US addresses (comma-separated) left out of the table")
@@ -511,9 +530,22 @@ def main():
         grade = "check" if block else "ok"
         stats[grade] = stats.get(grade, 0) + 1
         if grade == "ok" and "%08x" % uaddr not in a.skip.split(","):
-            best[uaddr] = (n, cn_text(c))
+            best[uaddr] = (n, c)
         rows.append(("%08x" % uaddr, "%08x" % jaddr, how_cn, how, ",".join(block), ",".join(notes),
                      "%d/%d" % (n, nref.get(jaddr, 0)), show(ut, False), show(jt, True), cn_text(c)))
+
+    # a JP line shared by several US copies (the mahjong opponents' lines): every US string whose best JP string
+    # is a hand pair, or each other's best, gets its text too
+    for tu, (n, tj) in ubest.items():
+        if tu in best or tj not in cnmap or tj in refused or "%08x" % tu in a.skip.split(","):
+            continue
+        how = votes[tj][tu][1]
+        if how != "hand" and max(votes[tj].items(), key=lambda kv: kv[1][0])[0] != tu:
+            continue
+        c = cnmap[tj][0]
+        if not checks(ustr[tu], c)[0] and len(c) <= string_room(us.b, us.off(tu)):
+            best[tu] = (n, c)
+            stats["ok, shared"] = stats.get("ok, shared", 0) + 1
 
     with open(a.out, "w", encoding="utf-8") as f:
         f.write("us_addr\tjp_addr\tcn_how\tpair_how\tblock\tnotes\tvotes\tenglish\tjapanese\tchinese\n")
@@ -524,7 +556,14 @@ def main():
     if a.table:
         with open(a.table, "w", encoding="utf-8") as f:
             f.write("# us_addr<TAB>Chinese: 美希命's CN patch text, paired to the US EBOOT by pair_strings.py\n")
-            f.write("".join("%08x\t%s\n" % (u, best[u][1]) for u in sorted(best)))
+            f.write("".join("%08x\t%s\n" % (u, cn_text(best[u][1])) for u in sorted(best)
+                            if not is_utf8_text(best[u][1])))
+    if a.table_utf8:
+        with open(a.table_utf8, "w", encoding="utf-8", newline="\n") as f:
+            f.write("# encoding: utf-8\n# us_addr<TAB>text: 美希命's CN patch text for the system dialogs (UTF-8, drawn by the "
+                    "engine's overlay), paired by pair_strings.py\n")
+            f.write("".join("%08x\t%s\n" % (u, best[u][1].decode("utf-8").replace("\n", "\\n")) for u in sorted(best)
+                            if is_utf8_text(best[u][1])))
     print("strings: JP %d, US %d; slots JP %d, US %d; CN changed %d JP strings" % (
         len(jstr), len(ustr), len(js), len(us_), len(cnmap)))
     print("CN strings: " + ", ".join("%s %d" % kv for kv in sorted(stats.items())))
@@ -545,7 +584,7 @@ def main():
         k = ("menus+cn" if u in best else "menus") if u in menus else ("cn" if u in best else "missing")
         st[k] = st.get(k, 0) + 1
         if a.us_side:
-            f.write("%08x\t%s\t%s\t%s\n" % (u, k, show(ustr[u], False), best[u][1] if u in best else ""))
+            f.write("%08x\t%s\t%s\t%s\n" % (u, k, show(ustr[u], False), cn_text(best[u][1]) if u in best else ""))
     print("US English strings in use: %d (" % len(eng) + ", ".join("%s %d" % kv for kv in sorted(st.items())) + ")")
 
 

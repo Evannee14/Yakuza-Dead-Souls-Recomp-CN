@@ -6,7 +6,9 @@ and the player's EBOOT.
 Tables (default: every translation/cn/menus/*.txt): lines `addr<TAB>Chinese`, addr = the guest address of an English
 string in the US EBOOT (BLUS30826 v1.00; EBOOT.elf and EBOOT_60.elf share their read-only data), `\\n` for a line
 break, tags such as <Sign:D> or %d kept as they are, {xxxx} a raw font code. # starts a comment line. Tables are
-read in name order; a later table's line replaces an earlier one's for the same address.
+read in name order; a later table's line replaces an earlier one's for the same address. A table whose first line
+is `# encoding: utf-8` is written as UTF-8 instead: the system dialogs' text, which the engine's overlay draws with
+a PC font, not the game's.
 
 Each Chinese string is encoded for the CN font (cnfont.py) and must fit in the English string's bytes plus the zero
 padding before the next string (one NUL kept). The patch carries the English bytes, so the engine writes an entry
@@ -81,6 +83,7 @@ def main():
     b = elf.b
     lines, bad, used, over = {}, 0, set(), 0
     for t in tables:
+        utf8 = open(t, encoding="utf-8").readline().strip() == "# encoding: utf-8"
         for n, line in enumerate(open(t, encoding="utf-8"), 1):
             line = line.rstrip("\n")
             if not line or line.startswith("#"):
@@ -89,13 +92,13 @@ def main():
             addr, zh = line.split("\t", 1)
             va = int(addr, 16)
             o = elf.off(va)
-            if not ((b[o - 1] == 0 or va % 4 == 0) and is_string_start(b, o)):
+            if not ((b[o - 1] == 0 or va % 4 == 0) and (is_string_start(b, o) or utf8 and 0xE0 <= b[o] <= 0xEF)):
                 print(f"{where}: no English string at {addr}")
                 bad += 1
                 continue
             room = string_room(b, o)
             try:
-                zb = cnfont.enc(zh.replace("\\n", "\n"))
+                zb = zh.replace("\\n", "\n").encode("utf-8") if utf8 else cnfont.enc(zh.replace("\\n", "\n"))
             except KeyError as e:
                 print(f"{where}: {e.args[0]}")
                 bad += 1
@@ -104,7 +107,8 @@ def main():
                 print(f"{where}: {addr} too long, {len(zb)} bytes for {room}: {zh}")
                 bad += 1
                 continue
-            used.update(c for c in zh if not c.isascii())
+            if not utf8:
+                used.update(c for c in zh if not c.isascii())
             orig = b[o:o + room + 1]
             over += va in lines     # a later table replaces an earlier one's line
             lines[va] = f"{va:08x} {orig.hex()} {(zb + bytes(room + 1 - len(zb))).hex()}"
