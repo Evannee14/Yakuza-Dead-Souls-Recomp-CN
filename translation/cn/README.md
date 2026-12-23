@@ -11,6 +11,8 @@ patch's font. The font table and the terms come from 美希命's work, used with
 | Path | What |
 |---|---|
 | `menus/01_*.txt`, `02_*.txt` | Our translation: `addr<TAB>Chinese`, addr = an English string's address in the US EBOOT (BLUS30826 v1.00); `\n` = line break; tags (`<Sign:D>`, `<Color:...>`, `%d`, `%s`) kept; `{xxxx}` = a raw font code |
+| `menus/03_short.txt` | Our shortened versions of 美希命's lines that do not fit the English string's room |
+| `pairs_hand.tsv` | `jp_addr<TAB>us_addr` pairs made by reading (and the mahjong lines, by table structure), fed to `pair_strings.py --hand`; `-` = no US string |
 | `menus/50_cnpatch.txt` | 美希命's own EBOOT text (the CN patch translated the JP EBOOT's strings), moved to the US addresses by `tools/cn_text/pair_strings.py`. Read last: for the same address it replaces our line |
 | `font/cnfont.tsv` | Which character each cell of the Chinese font draws, as recognized by `tools/cn_text/fontmap.py` (a guess per cell) |
 | `font/checked.tsv` | Encodings checked by eye: every redrawn character the tables use (kept JIS glyphs need no check) |
@@ -33,12 +35,14 @@ room and keep its `%`-arguments:
 
 ```
 python -I tools/cn_text/pair_strings.py --us <US EBOOT.elf> --jp <JP 1.08 EBOOT.elf> --cn <CN EBOOT.elf> \
-    --out review.tsv --table table.txt --us-side us_side.tsv --skip 01130374
+    --out review.tsv --table table.txt --us-side us_side.tsv --skip 01130374 \
+    --hand translation/cn/pairs_hand.tsv [--candidates candidates.txt]
 ```
 
 (decrypted EBOOTs: the JP one from update 1.08, the CN one from 美希命's PKG; never share them.) `review.tsv` and
 `us_side.tsv` hold game text: keep them out of git. Copy `table.txt` under the header of `menus/50_cnpatch.txt`.
-`--skip` keeps our line where their text names JP-only content.
+`--skip` keeps our line where their text names JP-only content. `--candidates` lists each string still unpaired with
+the US strings between the same two sure pairs, to pair by reading into `pairs_hand.tsv`.
 
 ## Translate more
 

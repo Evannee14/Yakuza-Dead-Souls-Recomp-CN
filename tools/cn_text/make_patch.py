@@ -45,8 +45,9 @@ def text_byte(c):
 
 
 def is_string_start(b, o):
-    """a string begins at file offset o: printable, after a NUL or on a 4-byte boundary, NUL-terminated"""
-    if not 0x20 <= b[o] < 0x7F:
+    """a string begins at file offset o: printable (or a line break, or a font code such as \x81~ = the cross
+    button), after a NUL or on a 4-byte boundary, NUL-terminated"""
+    if not (0x20 <= b[o] < 0x7F or b[o] == 0x0A or 0x81 <= b[o] <= 0x9F):
         return False
     j = o
     while text_byte(b[j]):
