@@ -291,6 +291,81 @@ def addr_uses(elf, words, va):
     return out
 
 
+def increasing(pairs):
+    """the longest run of pairs (sorted by their first item) whose second items increase"""
+    tails, tail_i, prev = [], [], [None] * len(pairs)
+    for i, (_, u) in enumerate(pairs):
+        k = bisect.bisect_left(tails, u)
+        if k == len(tails):
+            tails.append(u)
+            tail_i.append(i)
+        else:
+            tails[k], tail_i[k] = u, i
+        prev[i] = tail_i[k - 1] if k else None
+    out, i = [], tail_i[-1] if tail_i else None
+    while i is not None:
+        out.append(pairs[i])
+        i = prev[i]
+    return out[::-1]
+
+
+def null_text_id(jp, us, jslot_of, ja):
+    """the JP string sits in an {ID, text} table whose US copy keeps the ID with a null text pointer"""
+    for loc in jslot_of.get(ja, ()):
+        for d in (-4, 4):
+            idw = word(jp, loc + d)
+            if idw and idw > 0xFFFF and not 0x10000 <= idw < 0x2000000:
+                pat = struct.pack(">II", idw, 0) if d < 0 else struct.pack(">II", 0, idw)
+                if us.b.find(pat) >= 0:
+                    return True
+    return False
+
+
+def write_candidates(path, rows, mono, jtext, utext, jstr, ustr, us, jp, jslot):
+    """blocks between two sure pairs: the CN strings there (unpaired ones marked ?, paired ones with their US
+    address) and the US English strings there, numbered; a long US side is cut to a window around where the
+    unpaired strings should fall"""
+    jslot_of = {}
+    for loc, t in jslot.items():
+        jslot_of.setdefault(t, []).append(loc)
+    byj = {int(r[1], 16): r for r in rows}
+    unp = {ja for ja, r in byj.items() if r[3] == "unpaired"}
+    nulls = {ja for ja in unp if null_text_id(jp, us, jslot_of, ja)}
+    out, n = [], 0
+    for (j1, u1), (j2, u2) in zip(mono, mono[1:]):
+        jj = jtext[bisect.bisect_right(jtext, j1):bisect.bisect_left(jtext, j2)]
+        todo = [k for k, ja in enumerate(jj) if ja in unp and ja not in nulls]
+        if not todo:
+            continue
+        uu = utext[bisect.bisect_right(utext, u1):bisect.bisect_left(utext, u2)]
+        if not uu:
+            continue
+        keep = set(range(len(uu)))
+        if len(uu) > 40:        # where each unpaired string should fall, by its rank between the anchors
+            keep = set()
+            for k in todo:
+                c = round(k * len(uu) / len(jj))
+                keep.update(range(max(0, c - 12), min(len(uu), c + 13)))
+        n += 1
+        out.append("## %d  JP %08x..%08x  US %08x..%08x" % (n, j1, j2, u1, u2))
+        for k in range(min(todo), max(todo) + 1):
+            ja = jj[k]
+            r = byj.get(ja)
+            if r:
+                mark = "?" if ja in unp and ja not in nulls else ("=" + r[0] if r[0] else "-")
+                out.append("  %08x %-9s %s" % (ja, mark, r[9]))
+        last = -2
+        for i in sorted(keep):
+            if i != last + 1:
+                out.append("    ...")
+            out.append("    %08x %s" % (uu[i], show(ustr[uu[i]], False)[:90]))
+            last = i
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+    print("candidates: %d blocks; %d unpaired CN strings (%d more in {ID, text} tables the US build left empty)" % (
+        n, len(unp) - len(nulls), len(nulls)))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--us", required=True)
@@ -298,6 +373,8 @@ def main():
     ap.add_argument("--cn", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--table")
+    ap.add_argument("--hand", help="pairs made by hand: jp_addr<TAB>us_addr lines, us_addr - = no pair (translation/cn/pairs_hand.tsv)")
+    ap.add_argument("--candidates", help="for pairing by hand: each unpaired CN string with the US strings near it")
     ap.add_argument("--skip", default="", help="US addresses (comma-separated) left out of the table")
     ap.add_argument("--us-side", help="every English string the US build uses, with its status")
     ap.add_argument("--lo", type=lambda x: int(x, 0), default=0x1100000)
@@ -377,11 +454,7 @@ def main():
             ubest0[tu] = (n, tj)
     sure = sorted((tj, tu) for tj, (tu, (n, how)) in jbest.items()
                   if how.startswith("code") and ubest0[tu][1] == tj)
-    mono, last = [], -1           # drop pairs out of order on the US side (longest increasing run, greedy)
-    for tj, tu in sure:
-        if tu > last:
-            mono.append((tj, tu))
-            last = tu
+    mono = increasing(sure)       # drop pairs out of order on the US side
     jl, ul = sorted(jstr), sorted(ustr)
     jtext = [t for t in jl if not all(c < 0x80 for c in jstr[t])]
     utext = [t for t in ul if is_english(ustr[t])]
@@ -396,6 +469,16 @@ def main():
                     nb += 1
     print("sure pairs %d (in order %d); paired between them %d" % (len(sure), len(mono), nb))
 
+    refused = set()
+    if a.hand:      # by hand, read by meaning: outvotes everything
+        for line in open(a.hand, encoding="utf-8"):
+            if line.strip() and not line.startswith("#"):
+                tj, tu = line.split()[:2]
+                if tu == "-":       # read and refused: no US string means this
+                    refused.add(int(tj, 16))
+                else:
+                    vote(int(tj, 16), int(tu, 16), "hand", 1000)
+
     nref = {}
     for _, t in js:
         nref[t] = nref.get(t, 0) + 1
@@ -409,7 +492,7 @@ def main():
     for jaddr in sorted(cnmap):
         c, how_cn = cnmap[jaddr]
         jt = jstr.get(jaddr) or jp.cstr(jaddr)
-        cands = sorted(votes.get(jaddr, {}).items(), key=lambda kv: -kv[1][0])
+        cands = [] if jaddr in refused else sorted(votes.get(jaddr, {}).items(), key=lambda kv: -kv[1][0])
         if not cands:
             rows.append(("", "%08x" % jaddr, how_cn, "unpaired", "", "", "0/%d" % nref.get(jaddr, 0), "",
                          show(jt, True), cn_text(c)))
@@ -436,6 +519,8 @@ def main():
         f.write("us_addr\tjp_addr\tcn_how\tpair_how\tblock\tnotes\tvotes\tenglish\tjapanese\tchinese\n")
         for r in sorted(rows, key=lambda r: (r[0] == "", r[0] or r[1])):
             f.write("\t".join(r) + "\n")
+    if a.candidates:
+        write_candidates(a.candidates, rows, mono, jtext, utext, jstr, ustr, us, jp, jslot)
     if a.table:
         with open(a.table, "w", encoding="utf-8") as f:
             f.write("# us_addr<TAB>Chinese: 美希命's CN patch text, paired to the US EBOOT by pair_strings.py\n")
