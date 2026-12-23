@@ -1,0 +1,49 @@
+# Chinese art pieces from 美希命's patch, placed into the US textures by tools/cn_art.py.
+# piece <patch's rectangle> <US rectangle> [left|center|fit|copy]; rectangles x0 y0 x1 y1 (x1, y1 exclusive).
+# Only coordinates here: the pixels come from the player's files at install.
+
+# ---- pause screen, the hero's atlas (same layout for the four heroes in both versions) ----
+file: data/2d/tex_common/2d_cf_z_common_*.dds
+# menu items                     patch (Chinese)        US (English)
+piece  313 378 360 402   234 325 292 355        # 地图      Map
+piece  220 378 268 402   299 326 375 351        # 道具      Items
+piece  429 320 477 344   383 326 522 355        # 装备      Equipment
+piece  220 349 314 373   531 325 638 352        # 能力确认  Abilities
+piece  353 320 400 344   647 326 735 352        # 邮件      E-mail
+piece  320 349 368 373   748 326 857 350        # 任务      Missions
+piece  220 320 291 344   237 367 378 396        # 完成度    Challenges
+piece  389 378 437 402   384 365 479 393        # 备忘      Memos
+piece  427 349 474 373   484 366 584 396        # 设置      Settings
+# the blurred copies drawn behind the selected item: made from the Chinese words above, mapped the way each
+# English word (its box in the first rectangle) maps to its English blurred copy (second rectangle)
+clear  586 357 866 403
+glow   236 327 290 353   590 360 622 379        # Map
+glow   301 328 373 349   626 361 668 377        # Items
+glow   385 328 520 353   674 360 749 379        # Equipment
+glow   533 327 636 350   753 361 811 377        # Abilities
+glow   649 328 733 350   815 360 863 377        # E-mail
+glow   239 369 376 394   590 386 660 403        # Challenges
+glow   386 367 477 391   674 385 724 401        # Memos
+glow   486 368 582 394   731 386 787 403        # Settings
+glow   750 328 855 348   803 386 863 402        # Missions
+# labels
+piece  452 381 518 399    61  60 163  82        # 距下一级  To Next Level (the US keeps its own "/")
+piece  616 380 656 399   131 318 220 346 center # 装备      Equipped
+piece  864   0 892  80   864   0 892  80 copy   # 防具      Armor
+piece  864  84 892 164   864  84 892 164 copy   # 饰品      Accessories
+
+# the heroes' names (the patch's romanised second line has no place in the US layout)
+file: data/2d/tex_common/2d_cf_z_common_akiyama.dds
+piece  237   1 394  47   250   3 514  51        # 秋山 駿
+file: data/2d/tex_common/2d_cf_z_common_kiryu.dds
+piece  237   0 419  47   250   3 514  51        # 桐生 一馬
+file: data/2d/tex_common/2d_cf_z_common_majima.dds
+piece  237   0 418  49   250   3 514  51        # 真島 吾朗
+file: data/2d/tex_common/2d_cf_z_common_ryuji.dds
+piece  237   3 418  50   250   3 514  51        # 郷田 龍司
+
+# ---- skill-soul pictures (same layout for the four heroes); the US moved the three labels ----
+file: data/2d/tex_common/skillsoul_picture/*.dds
+piece    6 131 152 157     5  79 203 112        # 体力上限增加  Max Health Increased
+piece  190 220 337 247     5 119 198 152        # 获得技能之魂  Soul Points Received
+piece    6  83 165 112   189 215 369 251        # 技能之魂总数  Total Soul Points

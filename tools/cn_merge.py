@@ -12,6 +12,8 @@ English text, so the patch's files cannot simply be laid over the US game. Inste
     game has it. When the US changed it too (its own text tables, scenario.bin), the patch's Japanese-made
     file may not fit the US program: it is left out unless --take-us-changed names it (or 'all').
   - a file the patch did not change (same bytes as the Japanese game's) is left out.
+  - two kinds of US-changed files are merged anyway: the street-name table (by group and id) and the
+    textures translation/cn/art/pieces.txt names (cn_art.py: the patch's pieces into the US layout).
 
   python -I tools/cn_merge.py --us <US USRDIR> --jp <JP disc USRDIR> [--jp <JP update USRDIR> ...]
                               --cn <CN patch USRDIR> --out <translation dir> [--report <file>]
@@ -32,6 +34,11 @@ moves to the next 0x800 boundary when it would cross one, or when it started on 
 original archive of the game and the patch reads and writes back byte-identical with this (--selftest).
 """
 import argparse, hashlib, os, struct, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cn_art  # noqa: E402
+
+ART = cn_art.read_table(cn_art.TABLE)
 
 ALIGN = 0x800
 
@@ -302,6 +309,9 @@ def main():
             s = Counter()
             data = merge_stid(us_b, jp_b, cn_b, s)
             how = "merged string table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif rel.lower().endswith(".dds") and jp_b and jp_b != us_b and cn_art.ops_for(rel, ART):
+            data = cn_art.build(rel, us_b, cn_b)
+            how = "the patch's pieces put into the US texture (translation/cn/art/pieces.txt)"
         elif jp_b == us_b or jp_b is None or cn_b[:4] != b"PARC" or us_b[:4] != b"PARC":
             if jp_b != us_b and not ({"all", rel.lower()} & {x.lower() for x in a.take_us_changed}):
                 lines.append(f"left out {rel} (the US changed this file too; --take-us-changed to use it)")
