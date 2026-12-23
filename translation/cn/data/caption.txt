@@ -1,0 +1,45 @@
+# file: data/scenario/caption.bin
+# offset<TAB>Chinese: data/scenario/caption.bin (US BLUS30826), the captions the US build draws under the brush
+# titles (objectives, boss names); built by tools/cn_text/patch_file.py. Our translation from the Japanese captions,
+# with 美希命's names (千禧塔, 东方大楼, 天空金融, 赛之河原, 神室町Hills, 实验体 for the bosses …). No 卫 in the font:
+# the SDF zombies are 士兵丧尸.
+00a62	前往柄本医院
+00a89	前往DVD店
+00ab1	前往秘密通道
+00ade	前往新瑟蕾娜
+00b0a	前往东方大楼
+00b41	前往东方大楼最上层
+00b6d	离开千禧塔
+00b9f	逃出隔离区
+00bd4	前往神室町Hills
+00c08	进入神室町Hills
+00c3d	迎击入侵者
+00c70	守住路障
+00ca0	前往二阶堂的旧据点
+00cd6	前往东新大楼
+00d09	取得坦克炮弹
+00d33	前往赛之河原
+00d60	打倒士兵丧尸
+00d91	活着逃出去
+00db5	歼灭敌人
+00ddc	实验体荒霸吐
+00e04	实验体恩拉基
+00e29	实验体荒霸吐A
+00e54	实验体土蜘蛛
+00e7c	实验体八握胫
+00ea7	实验体荒霸吐A&B\n实验体恩拉基B
+00ef2	实验体波山
+00f14	实验体伊都希
+00f3a	金狼&银狼\n荒霸吐最终形态
+00f75	二阶堂哲雄
+00f9a	大雷
+00fc6	前往千禧塔
+00ff7	追！
+0100e	前往收钱
+01039	返回天空金融
+01068	送去退烧药
+01093	救出小花！
+010b5	前往花屋宅邸
+010e4	前往打击中心
+01116	前往ASIA
+01137	做好战斗准备
