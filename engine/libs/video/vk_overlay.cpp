@@ -1170,6 +1170,35 @@ static bool imgui_setup(void)
     if (!s_open) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;   /* the cursor is the game's */
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     ImFont* font = NULL;
+    /* CJK fallback merged into each face: the system dialogs of a translated game (the Chinese edition's text patch
+       writes UTF-8 Chinese there). ImGui 1.92 loads glyphs on demand, so it costs nothing until one is drawn. */
+    auto merge_cjk = [&io](bool bold) {
+#ifdef _WIN32
+        char win[MAX_PATH] = "C:\\Windows";
+        GetWindowsDirectoryA(win, sizeof win);
+        static const char* const reg[] = { "msyh.ttc", "simsun.ttc" };
+        static const char* const bld[] = { "msyhbd.ttc", "msyh.ttc", "simsun.ttc" };
+        const char* const* list = bold ? bld : reg;
+        int n = bold ? 3 : 2;
+        for (int i = 0; i < n; i++) {
+            char p[MAX_PATH + 32];
+            snprintf(p, sizeof p, "%s\\Fonts\\%s", win, list[i]);
+            ImFontConfig cfg;
+            cfg.MergeMode = true;
+            if (file_exists(p) && io.Fonts->AddFontFromFileTTF(p, 17.0f, &cfg)) break;
+        }
+#else
+        static const char* const cjk[] = { "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                                           "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                                           "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc" };
+        (void)bold;
+        for (const char* f : cjk) {
+            ImFontConfig cfg;
+            cfg.MergeMode = true;
+            if (file_exists(f) && io.Fonts->AddFontFromFileTTF(f, 17.0f, &cfg)) break;
+        }
+#endif
+    };
 #ifdef _WIN32
     { char win[MAX_PATH] = "C:\\Windows";
       GetWindowsDirectoryA(win, sizeof win);
@@ -1185,6 +1214,7 @@ static bool imgui_setup(void)
       for (const char* f : fonts) if (file_exists(f) && (font = io.Fonts->AddFontFromFileTTF(f, 17.0f)) != NULL) break; }
 #endif
     if (!font) io.Fonts->AddFontDefaultVector();
+    merge_cjk(false);
     /* the bold face for headings, titles and tabs (vk_overlay_theme): the PC's own, never a game asset */
     { ImFont* bold = NULL;
 #ifdef _WIN32
@@ -1201,6 +1231,7 @@ static bool imgui_setup(void)
                                            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf" };
       for (const char* f : bolds) if (file_exists(f) && (bold = io.Fonts->AddFontFromFileTTF(f, 17.0f)) != NULL) break;
 #endif
+      if (bold) merge_cjk(true);
       vk_ov_theme_set_bold(bold); }
     /* [menu-e] the semibold face for the menu's values and chips (Segoe UI Semibold; else the bold one) */
     { ImFont* semi = NULL;
@@ -1211,6 +1242,7 @@ static bool imgui_setup(void)
       snprintf(p, sizeof p, "%s\\Fonts\\seguisb.ttf", win);
       if (file_exists(p)) semi = io.Fonts->AddFontFromFileTTF(p, 17.0f);
 #endif
+      if (semi) merge_cjk(true);
       s_font_semi_load = semi; }
 
     ImGuiStyle& st = ImGui::GetStyle();
