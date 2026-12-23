@@ -10,9 +10,10 @@ patch's font. The font table and the terms come from 美希命's work, used with
 
 | Path | What |
 |---|---|
-| `menus/*.txt` | Our translation: `addr<TAB>Chinese`, addr = an English string's address in the US EBOOT (BLUS30826 v1.00); `\n` = line break; tags (`<Sign:D>`, `<Color:...>`, `%d`, `%s`) kept |
+| `menus/01_*.txt`, `02_*.txt` | Our translation: `addr<TAB>Chinese`, addr = an English string's address in the US EBOOT (BLUS30826 v1.00); `\n` = line break; tags (`<Sign:D>`, `<Color:...>`, `%d`, `%s`) kept; `{xxxx}` = a raw font code |
+| `menus/50_cnpatch.txt` | 美希命's own EBOOT text (the CN patch translated the JP EBOOT's strings), moved to the US addresses by `tools/cn_text/pair_strings.py`. Read last: for the same address it replaces our line |
 | `font/cnfont.tsv` | Which character each cell of the Chinese font draws, as recognized by `tools/cn_text/fontmap.py` (a guess per cell) |
-| `font/checked.tsv` | Encodings checked by eye: every character the menus use |
+| `font/checked.tsv` | Encodings checked by eye: every redrawn character the tables use (kept JIS glyphs need no check) |
 | `font/fixes.tsv` | Corrections where the recognition was wrong |
 
 ## Build the patch
@@ -23,6 +24,21 @@ python -I tools/cn_text/make_patch.py --eboot <EBOOT_60.elf or EBOOT.elf> --out 
 
 The patch carries the original English bytes (the engine writes an entry only over the text it was made for), so it
 is game text: build it from the player's EBOOT, never commit it. Both frame-rate EBOOTs share their read-only data.
+
+## Reuse the CN patch's EBOOT text
+
+The CN patch rewrote 1,252 strings of the JP 1.08 EBOOT. `pair_strings.py` finds the US string each one stands for,
+through the code both builds share (see its docstring), and writes the pairs that are sure, fit the English string's
+room and keep its `%`-arguments:
+
+```
+python -I tools/cn_text/pair_strings.py --us <US EBOOT.elf> --jp <JP 1.08 EBOOT.elf> --cn <CN EBOOT.elf> \
+    --out review.tsv --table table.txt --us-side us_side.tsv --skip 01130374
+```
+
+(decrypted EBOOTs: the JP one from update 1.08, the CN one from 美希命's PKG; never share them.) `review.tsv` and
+`us_side.tsv` hold game text: keep them out of git. Copy `table.txt` under the header of `menus/50_cnpatch.txt`.
+`--skip` keeps our line where their text names JP-only content.
 
 ## Translate more
 
