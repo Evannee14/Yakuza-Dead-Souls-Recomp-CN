@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Chinese edition: put 美希命's Chinese art pieces into the US game's textures (DDS, DXT3/DXT5).
+
+Some textures hold several labels in one image (the pause screen's hero atlas, the skill-soul pictures). The
+US release redrew them in English AND moved the pieces, so the patch's Japanese-layout file cannot replace the
+US one: the US screens read the pieces at the US positions. This copies each Chinese piece from the patch's
+texture into the place of its English counterpart in the US texture:
+
+    python -I tools/cn_art.py --us <US texture> --cn <patch's texture> --out <file> [--table <pieces.txt>]
+
+The table (translation/cn/art/pieces.txt) holds only rectangles, so it goes in git; the output is built at
+install time from the player's files (cn_merge.py calls build() for the files the table names).
+
+Table: a `file: <glob of the path under USRDIR>` line starts a section for the files it matches (several
+sections may match one file; they apply in order); then
+    clear  x0 y0 x1 y1                    make a rectangle of the US texture transparent
+    piece  x0 y0 x1 y1  x0 y0 x1 y1 [how] take the patch's rectangle (first) into the US rectangle (second): the
+                                          US rectangle is cleared, the piece is scaled down to fit it if larger
+                                          (keeping its shape), centred vertically and placed as `how` says:
+                                          left (default), center, fit (scaled up or down to fill), copy (as is,
+                                          same size)
+    glow   x0 y0 x1 y1  x0 y0 x1 y1       the blurred white copy the game draws behind a selected word: the US
+                                          texture's first rectangle (where a piece was put already) is scaled
+                                          into the second (shape not kept) and blurred
+Rectangles are x0 y0 x1 y1, x1/y1 exclusive, in pixels of the top mip level. # starts a comment.
+
+Only the blocks a piece or a clear touches are decoded and encoded again (in the US texture's own format);
+all other bytes stay as they are. A texture with mip levels keeps them unchanged (the US ones have none).
+"""
+import argparse, fnmatch, math, os, struct, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TABLE = os.path.join(HERE, "..", "translation", "cn", "art", "pieces.txt")
+
+
+# ---- DDS / DXT ------------------------------------------------------------------------------------
+
+class Dds:
+    def __init__(self, data):
+        if data[:4] != b"DDS " or struct.unpack_from("<I", data, 4)[0] != 124:
+            raise ValueError("not a DDS file")
+        self.h, self.w = struct.unpack_from("<II", data, 12)
+        self.fmt = data[84:88]
+        if self.fmt not in (b"DXT3", b"DXT5"):
+            raise ValueError(f"unsupported DDS format {self.fmt!r}")
+        self.data = bytearray(data)
+        self.bw = (self.w + 3) // 4
+        self.cache = {}
+
+    def off(self, bx, by):
+        return 128 + (by * self.bw + bx) * 16
+
+    def block(self, bx, by):
+        k = (bx, by)
+        if k not in self.cache:
+            o = self.off(bx, by)
+            self.cache[k] = decode(self.fmt, self.data[o:o + 16])
+        return self.cache[k]
+
+    def get(self, x, y):
+        return self.block(x >> 2, y >> 2)[(y & 3) * 4 + (x & 3)]
+
+    def put(self, x, y, px):
+        b = self.block(x >> 2, y >> 2)
+        b[(y & 3) * 4 + (x & 3)] = px
+        self.dirty.add((x >> 2, y >> 2))
+
+    def flush(self):
+        for bx, by in sorted(self.dirty):
+            o = self.off(bx, by)
+            self.data[o:o + 16] = encode(self.fmt, self.cache[(bx, by)])
+        self.dirty = set()
+
+    dirty = set()
+
+
+def rgb565(c):
+    return [((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31]
+
+
+def decode(fmt, b):
+    if fmt == b"DXT3":
+        a = int.from_bytes(b[:8], "little")
+        alpha = [((a >> (4 * i)) & 15) * 17 for i in range(16)]
+    else:
+        a0, a1 = b[0], b[1]
+        if a0 > a1:
+            pal = [a0, a1] + [((7 - i) * a0 + i * a1) // 7 for i in range(1, 7)]
+        else:
+            pal = [a0, a1] + [((5 - i) * a0 + i * a1) // 5 for i in range(1, 5)] + [0, 255]
+        bits = int.from_bytes(b[2:8], "little")
+        alpha = [pal[(bits >> (3 * i)) & 7] for i in range(16)]
+    c0, c1 = struct.unpack_from("<HH", b, 8)
+    p0, p1 = rgb565(c0), rgb565(c1)
+    pal = [p0, p1, [(2 * p0[k] + p1[k]) // 3 for k in range(3)], [(p0[k] + 2 * p1[k]) // 3 for k in range(3)]]
+    idx = struct.unpack_from("<I", b, 12)[0]
+    return [pal[(idx >> (2 * i)) & 3] + [alpha[i]] for i in range(16)]
+
+
+def to565(p):
+    return ((p[0] * 31 + 127) // 255) << 11 | ((p[1] * 63 + 127) // 255) << 5 | ((p[2] * 31 + 127) // 255)
+
+
+def encode(fmt, px):
+    if fmt == b"DXT3":
+        a = 0
+        for i, p in enumerate(px):
+            a |= ((p[3] + 8) // 17) << (4 * i)
+        ab = a.to_bytes(8, "little")
+    else:
+        vals = [p[3] for p in px]
+        hi, lo = max(vals), min(vals)
+        if hi == lo:
+            ab = bytes((hi, lo)) + bytes(6)
+        else:
+            pal = [hi, lo] + [((7 - i) * hi + i * lo) // 7 for i in range(1, 7)]
+            bits = 0
+            for i, v in enumerate(vals):
+                bits |= min(range(8), key=lambda k: abs(pal[k] - v)) << (3 * i)
+            ab = bytes((hi, lo)) + bits.to_bytes(6, "little")
+    # colour: endpoints from the visible pixels' extremes along the brightest-minus-darkest axis
+    vis = [p for p in px if p[3] > 0] or px
+    lum = lambda p: 2 * p[0] + 5 * p[1] + p[2]
+    e0, e1 = max(vis, key=lum), min(vis, key=lum)
+    c0, c1 = to565(e0), to565(e1)
+    if c0 < c1:
+        c0, c1 = c1, c0
+    elif c0 == c1:
+        return ab + struct.pack("<HHI", c0, c1, 0)
+    p0, p1 = rgb565(c0), rgb565(c1)
+    pal = [p0, p1, [(2 * p0[k] + p1[k]) // 3 for k in range(3)], [(p0[k] + 2 * p1[k]) // 3 for k in range(3)]]
+    idx = 0
+    for i, p in enumerate(px):
+        k = min(range(4), key=lambda j: sum((pal[j][t] - p[t]) ** 2 for t in range(3)))
+        idx |= k << (2 * i)
+    return ab + struct.pack("<HHI", c0, c1, idx)
+
+
+# ---- pieces --------------------------------------------------------------------------------------
+
+def sample(src, r, sw, sh):
+    """The patch's rectangle r resampled to sw x sh: each output pixel averages the source area it covers
+    (colour weighted by alpha, so transparent pixels do not darken the edges)."""
+    x0, y0, x1, y1 = r
+    w, h = x1 - x0, y1 - y0
+    out = []
+    for j in range(sh):
+        fy0, fy1 = y0 + j * h / sh, y0 + (j + 1) * h / sh
+        row = []
+        for i in range(sw):
+            fx0, fx1 = x0 + i * w / sw, x0 + (i + 1) * w / sw
+            acc, tot = [0.0] * 4, 0.0
+            for y in range(math.floor(fy0), math.ceil(fy1)):
+                wy = min(fy1, y + 1) - max(fy0, y)
+                for x in range(math.floor(fx0), math.ceil(fx1)):
+                    wx = min(fx1, x + 1) - max(fx0, x)
+                    p = src.get(x, y)
+                    k = wx * wy
+                    acc[0] += p[0] * p[3] * k; acc[1] += p[1] * p[3] * k; acc[2] += p[2] * p[3] * k
+                    acc[3] += p[3] * k; tot += k
+            row.append([int(acc[c] / acc[3] + .5) if acc[3] else 0 for c in range(3)] + [int(acc[3] / tot + .5)])
+        out.append(row)
+    return out
+
+
+def clear(us, r):
+    x0, y0, x1, y1 = r
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            us.put(x, y, [0, 0, 0, 0])
+
+
+def piece(us, cn, s, d, how):
+    sw, sh = s[2] - s[0], s[3] - s[1]
+    dw, dh = d[2] - d[0], d[3] - d[1]
+    clear(us, d)
+    if how == "copy":
+        w, h = sw, sh
+    else:
+        k = min(dw / sw, dh / sh)
+        if how != "fit":
+            k = min(k, 1.0)
+        w, h = max(1, round(sw * k)), max(1, round(sh * k))
+    px = sample(cn, s, w, h)
+    x = d[0] + (0 if how in ("left", "copy") else (dw - w) // 2)
+    y = d[1] + (0 if how == "copy" else (dh - h) // 2)
+    for j in range(h):
+        for i in range(w):
+            if 0 <= x + i < us.w and 0 <= y + j < us.h:
+                us.put(x + i, y + j, px[j][i])
+
+
+def glow(us, s, d):
+    w, h = d[2] - d[0], d[3] - d[1]
+    px = sample(us, s, w, h)
+    a = [[p[3] for p in row] for row in px]
+    for _ in range(2):  # 3x3 box blur, twice
+        a = [[sum(a[yy][xx] for yy in range(max(0, y - 1), min(h, y + 2)) for xx in range(max(0, x - 1), min(w, x + 2)))
+              / ((min(h, y + 2) - max(0, y - 1)) * (min(w, x + 2) - max(0, x - 1))) for x in range(w)] for y in range(h)]
+    clear(us, d)
+    for y in range(h):
+        for x in range(w):
+            us.put(d[0] + x, d[1] + y, [255, 255, 255, min(255, int(a[y][x] * 1.6 + .5))])
+
+
+def read_table(path):
+    sections, cur = [], None
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        w = line.split()
+        if w[0] == "file:":
+            cur = (w[1], [])
+            sections.append(cur)
+        elif w[0] == "clear" and cur and len(w) == 5:
+            cur[1].append(("clear", tuple(map(int, w[1:5])), None, None))
+        elif w[0] == "glow" and cur and len(w) == 9:
+            cur[1].append(("glow", tuple(map(int, w[1:5])), tuple(map(int, w[5:9])), None))
+        elif w[0] == "piece" and cur and len(w) in (9, 10):
+            how = w[9] if len(w) == 10 else "left"
+            if how not in ("left", "center", "fit", "copy"):
+                raise ValueError(f"{path}:{n}: unknown placement {how!r}")
+            cur[1].append(("piece", tuple(map(int, w[1:5])), tuple(map(int, w[5:9])), how))
+        else:
+            raise ValueError(f"{path}:{n}: cannot read {line!r}")
+    return sections
+
+
+def ops_for(rel, sections):
+    rel = rel.replace("\\", "/").lower()
+    return [op for pat, ops in sections if fnmatch.fnmatch(rel, pat.lower()) for op in ops]
+
+
+def build(rel, us_b, cn_b, table=TABLE):
+    """The US texture with the patch's pieces, or None if the table has nothing for this file."""
+    ops = ops_for(rel, read_table(table))
+    if not ops:
+        return None
+    us, cn = Dds(us_b), Dds(cn_b)
+    us.dirty = set()
+    for kind, a, b, how in ops:
+        if kind == "clear":
+            clear(us, a)
+        elif kind == "glow":
+            glow(us, a, b)
+        else:
+            piece(us, cn, a, b, how)
+    us.flush()
+    return bytes(us.data)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--us", required=True)
+    ap.add_argument("--cn", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--rel", help="the path under USRDIR the table matches (default: from --us)")
+    ap.add_argument("--table", default=TABLE)
+    a = ap.parse_args()
+    rel = a.rel or a.us.replace("\\", "/").split("/USRDIR/", 1)[-1]
+    out = build(rel, open(a.us, "rb").read(), open(a.cn, "rb").read(), a.table)
+    if out is None:
+        print(f"{rel}: not in {a.table}")
+        return 1
+    with open(a.out + ".tmp", "wb") as f:
+        f.write(out)
+    os.replace(a.out + ".tmp", a.out)
+    print(f"{a.out}: written")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
