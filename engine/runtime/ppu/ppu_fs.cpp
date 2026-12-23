@@ -64,6 +64,10 @@ extern "C" const char* ppu_vfs_root = ".";
  * loose files the game falls back to (see the header). */
 #include "ppu_fs_mods.h"
 
+/* PS3_LOOSE_MODS_DIR / PS3_TRANSLATION_DIR: the Yakuza titles' replacement-file mods and a fan
+ * translation as a layer over the untouched game (see the header; ported from the Kenzan port). */
+#include "ppu_fs_loose_mods.h"
+
 /* CELL_FS return / mode / flag constants. */
 #define CELL_OK              0
 #define CELL_FS_ENOENT       (-2147418106)   /* 0x80010006 -- was -2147418090, which is 0x80010016 = CELL_ENOTCONN, not ENOENT */
@@ -197,6 +201,7 @@ static void host_path(char* out, size_t cap, const char* guest, bool mods_ok = f
      * stat): a write, mkdir or opendir of that name must never reach the
      * user's mod file or the build cache */
     if (mods_ok) gmods::redirect(guest, out, cap);
+    if (mods_ok) loosemods::redirect(guest, out, cap);
 }
 
 /* ---- fd / dir handle tables ---- */
