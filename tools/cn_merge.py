@@ -195,6 +195,62 @@ def merge_par(us, jp, cn, where, stats):
     return changed
 
 
+# ---- STID string tables (data/stage/flag_data/street_name.dat) ------------------------------------
+# Groups, one after another: u16 (little-endian) file offset of the next group, the group's name
+# ("STID_ST_KAMURO") with a NUL, then entries [u8 id][u8 length][text][NUL], then ff ff. The US and the
+# Japanese files have the same groups and ids (the US text differs); the patch rebuilt the Japanese one.
+
+def stid_read(d):
+    groups, o = [], 0
+    while o < len(d):
+        nxt = struct.unpack_from("<H", d, o)[0]
+        e = d.index(b"\0", o + 2)
+        name, o, items = d[o + 2:e], e + 1, []
+        while d[o:o + 2] != b"\xff\xff":
+            n = d[o + 1]
+            if d[o + 2 + n] != 0:
+                raise ValueError(f"STID entry at {o:#x}: no NUL after its text")
+            items.append([d[o], d[o + 2:o + 2 + n]])
+            o += 3 + n
+        o += 2
+        if nxt != o and nxt != 0:
+            raise ValueError(f"STID group {name!r}: next-group offset {nxt:#x}, ends at {o:#x}")
+        groups.append([name, items, nxt])
+    return groups
+
+
+def stid_write(groups):
+    out = bytearray()
+    for name, items, nxt in groups:
+        start = len(out)
+        out += b"\0\0" + name + b"\0"
+        for i, t in items:
+            if len(t) > 255:
+                raise ValueError(f"STID {name!r} {i}: text over 255 bytes")
+            out += bytes((i, len(t))) + t + b"\0"
+        out += b"\xff\xff"
+        struct.pack_into("<H", out, start, len(out) if nxt else 0)
+    return bytes(out)
+
+
+def merge_stid(us_b, jp_b, cn_b, stats):
+    us, jp, cn = stid_read(us_b), stid_read(jp_b), stid_read(cn_b)
+    jpd = {(g[0], i): t for g in jp for i, t in g[1]}
+    cnd = {(g[0], i): t for g in cn for i, t in g[1]}
+    for name, items, _ in us:
+        for it in items:
+            k = (name, it[0])
+            if k in cnd and cnd[k] != jpd.get(k):
+                it[1] = cnd[k]
+                stats["taken from CN"] += 1
+            else:
+                stats["kept (US)"] += 1
+    return stid_write(us)
+
+
+STID_FILES = {"data/stage/flag_data/street_name.dat"}
+
+
 def find_ci(root, rel):
     cur = root
     for part in rel.split("/"):
@@ -242,7 +298,11 @@ def main():
             lines.append(f"same     {rel} (the patch did not change it)")
             continue
         us_b = open(us_p, "rb").read()
-        if jp_b == us_b or jp_b is None or cn_b[:4] != b"PARC" or us_b[:4] != b"PARC":
+        if rel.lower() in STID_FILES and jp_b and jp_b != us_b:
+            s = Counter()
+            data = merge_stid(us_b, jp_b, cn_b, s)
+            how = "merged string table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif jp_b == us_b or jp_b is None or cn_b[:4] != b"PARC" or us_b[:4] != b"PARC":
             if jp_b != us_b and not ({"all", rel.lower()} & {x.lower() for x in a.take_us_changed}):
                 lines.append(f"left out {rel} (the US changed this file too; --take-us-changed to use it)")
                 continue
