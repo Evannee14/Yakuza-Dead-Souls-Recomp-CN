@@ -1,6 +1,7 @@
 # Chinese edition: menu translation
 
-The story text, subtitles and textures come from the Chinese patch by **美希命** (built on the Japanese release),
+The story text, subtitles and textures come from the Chinese patch by **[乖僻老登美希命初见中](https://space.bilibili.com/1863789519)**
+([patch page](https://www.bilibili.com/video/BV1Nu4T6eEWs/); built on the Japanese release),
 merged into the US game's archives by `tools/cn_merge.py` and served by the translation layer. The menus are
 English strings inside the US executable, which the Chinese patch never had: they are translated here and written
 over the English at load time (`PS3_TEXT_PATCH`, `engine/runtime/prx/text_patch.h`), drawn with the Chinese

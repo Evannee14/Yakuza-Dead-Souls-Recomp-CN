@@ -38,9 +38,9 @@ boot screens show the Japanese logo. Your game files are not changed.*
 - 美版 PS3 光盘 **BLUS30826**（v1.00）的**解密**镜像（`.iso`）或解压后的文件夹（其他版本无法使用，详见 [README_UPSTREAM.md](README_UPSTREAM.md#which-copy-of-the-game)）<br>
   *The US PS3 disc **BLUS30826** (v1.00), as a **decrypted** `.iso` or its extracted folder (no other version works;
   see [README_UPSTREAM.md](README_UPSTREAM.md#which-copy-of-the-game)).*
-- 中文：**美希命汉化及更新补丁 v1**（日版 BLJM60316 的更新 PKG），请从汉化作者的发布渠道获取<br>
+- 中文：**美希命汉化及更新补丁 v1**（日版 BLJM60316 的更新 PKG），请到汉化作者的页面下载：https://www.bilibili.com/video/BV1Nu4T6eEWs/<br>
   *Chinese: **美希命's translation and update patch v1** (an update PKG for the Japanese BLJM60316), from the
-  translator's own release.*
+  translator's page (link above).*
 - Windows 10/11 64 位，支持 AVX2 的 CPU（Intel 四代 / AMD Ryzen 及以上），支持 Vulkan 的显卡，16 GB 内存，约 27 GB 硬盘空间<br>
   *Windows 10/11 64-bit, a CPU with AVX2 (Intel 4th gen / AMD Ryzen or newer), a Vulkan graphics card, 16 GB RAM,
   about 27 GB free disk space.*
@@ -110,8 +110,9 @@ BLUS30826 saves; RPCS3 saves can be copied in).*
 
 ## 鸣谢 · Credits
 
-- **中文汉化 · Chinese translation**：**美希命**（文本、字库、图片 · text, font and art）。经作者授权使用 · used with
-  the translator's permission.
+- **中文汉化 · Chinese translation**（文本、字库、图片 · text, font and art）：**[乖僻老登美希命初见中](https://space.bilibili.com/1863789519)**
+  （[汉化补丁页面 · patch page](https://www.bilibili.com/video/BV1Nu4T6eEWs/)）。经作者授权使用 · used with the
+  translator's permission.
 - **原移植项目 · The original port**：[IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
   及其贡献者 · and its contributors.
 - **FlexBy**：60 FPS 补丁 · the 60 FPS patch.
