@@ -777,6 +777,22 @@ fn hex(s: &str) -> Result<Vec<u8>, String> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(err)).collect()
 }
 
+/// a "delta": copies from the US (0) and CN (1) bytes, and literal bytes
+fn undelta(ops: &Value, srcs: [&[u8]; 2]) -> Result<Vec<u8>, String> {
+    let mut out = vec![];
+    for op in ops.as_array().ok_or("bad delta")? {
+        let o = op.as_array().ok_or("bad delta step")?;
+        if o[0] == "l" {
+            out.extend_from_slice(&hex(o[1].as_str().unwrap_or(""))?);
+        } else {
+            let (s, at, n) = (o[1].as_u64().unwrap_or(9) as usize, o[2].as_u64().unwrap_or(0) as usize, o[3].as_u64().unwrap_or(0) as usize);
+            let src = srcs.get(s).ok_or("bad delta source")?;
+            out.extend_from_slice(src.get(at..at + n).ok_or("delta step outside its source")?);
+        }
+    }
+    Ok(out)
+}
+
 /// apply a "par" node's entries to US archive `u` (CN archive `c` as the source)
 fn build_par<'a>(ctx: &Ctx, node: &serde_json::Map<String, Value>, u: &mut Par<'a>, c: Option<&Par<'a>>) -> Result<(), String> {
     let pu = u.paths();
@@ -804,6 +820,16 @@ fn build_par<'a>(ctx: &Ctx, node: &serde_json::Map<String, Value>, u: &mut Par<'
                 build_par(ctx, n["e"].as_object().ok_or("bad par node")?, &mut nu, nc.as_ref())?;
                 let data = nu.write()?;
                 drop(nu);
+                u.set_body(ju, std::borrow::Cow::Owned(data), 0, 0);
+            }
+            "delta" => {
+                // cutscene subtitles: the US auth.bin with the CN text
+                let ub = u.plain(ju)?;
+                let cb = match (c, jc) {
+                    (Some(c), Some(jc)) => c.plain(jc)?,
+                    _ => vec![],
+                };
+                let data = undelta(&n["ops"], [&ub, &cb]).map_err(|e| format!("{path}: {e}"))?;
                 u.set_body(ju, std::borrow::Cow::Owned(data), 0, 0);
             }
             "art" => {
@@ -922,16 +948,7 @@ pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path
             "cn" => w.write_all(cb.as_deref().ok_or("no CN file")?).map_err(err)?,
             "delta" => {
                 let srcs: [&[u8]; 2] = [ub.as_deref().unwrap_or(&[]), cb.as_deref().unwrap_or(&[])];
-                for op in node["ops"].as_array().ok_or("bad delta")? {
-                    let o = op.as_array().ok_or("bad delta step")?;
-                    if o[0] == "l" {
-                        w.write_all(&hex(o[1].as_str().unwrap_or(""))?).map_err(err)?;
-                    } else {
-                        let (s, at, n) = (o[1].as_u64().unwrap_or(9) as usize, o[2].as_u64().unwrap_or(0) as usize, o[3].as_u64().unwrap_or(0) as usize);
-                        let src = srcs.get(s).ok_or("bad delta source")?;
-                        w.write_all(src.get(at..at + n).ok_or("delta step outside its source")?).map_err(err)?;
-                    }
-                }
+                w.write_all(&undelta(&node["ops"], srcs)?).map_err(err)?;
             }
             "art" => {
                 let data = art(ub.as_deref().ok_or("no US file")?, cb.as_deref(), node["ops"].as_array().ok_or("bad art")?, &ctx.labels)
@@ -994,7 +1011,8 @@ pub fn write_text_patch(recipe: &Value, eboot: &Path, out: &Path) -> Result<usiz
         let (off, sv, _) = segs.iter().find(|(_, sv, fs_)| *sv <= v && v < sv + fs_).ok_or_else(|| format!("{va}: not in the EBOOT"))?;
         let o = (off + v - sv) as usize;
         let orig = b.get(o..o + new.len()).ok_or_else(|| format!("{va}: outside the EBOOT"))?;
-        if orig.last() != Some(&0) {
+        // a string entry replaces a NUL-ended English string (a 4-byte entry repoints a UI table: keywords.tsv)
+        if new.len() != 4 && orig.last() != Some(&0) {
             return Err(format!("{}: not the US executable the Chinese menus were made for", eboot.display()));
         }
         s.push_str(&format!("{va} {} {}\n", orig.iter().map(|x| format!("{x:02x}")).collect::<String>(), e[1].as_str().unwrap_or("")));

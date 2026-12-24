@@ -1,0 +1,54 @@
+# Cutscene subtitles the US release added (no line in the Chinese patch at that time): our translation.
+# cutscene<TAB>US start frame<TAB>Chinese   (the US English in the comment above each line)
+# Line breaks are a literal \n, two speakers start with "-", as in the patch's own subtitles.
+# Used by tools/cn_merge.py (merge_auth): the US auth.bin is kept, only its subtitle text changes.
+# Sunshine Orphanage
+a010	576	向日葵孤儿院
+# Yessir!
+a050	775	是！
+# Die!
+a050	2880	去死吧！
+# No Service
+a100	1078	无服务
+# Oriental Building
+a190	360	东方大厦
+# Sixth Chairman of the Tojo Clan, Daigo Dojima
+b010	2042	东城会第六代会长 堂岛大吾
+# Part II: Goro Majima
+b010	6838	第二部 真岛吾朗
+# Heh...
+b070	1320	哼……
+# ·Keep moving!\n·This way, people!
+b080	260	-别停下！\n-大家往这边走！
+# Where'd he go?!
+c100	2900	他跑哪儿去了!?
+# ·The hell are you?\n·Ready to die?!
+c100	3085	-你是什么人？\n-找死吗!?
+# What?
+c130	2595	什么？
+# Hey, wait up!
+c190	1380	等等我！
+# Help!
+c190	2025	救命啊！
+# S-Stay Back!
+c190	2076	别、别过来！
+# Haruka (the phone's display)
+d010	2734	遥
+# The number you have dialed is \nunavailable. Please hang up and try·
+d010	2878	您拨打的电话暂时无法接通，\n请挂机后再拨……
+# Prosthesis Shop
+d220	50	义肢店
+# Kamuro Sauna
+d240	960	神室桑拿
+# Haw?
+d340	6788	哈？
+# Wha·?!
+d340	6920	什……!?
+# ·Sweet death...\n·Sweet death...
+d340	7430	-甜蜜的死亡……\n-甜蜜的死亡……
+# Oh, thank goodness... You okay, sweetie?
+d340	10330	哎呀，谢天谢地……你没事吧，宝贝？
+# ·Move, move!\n·Freeze!
+d390	450	-快走，快走！\n-不许动！
+# Retreat!
+d390	1076	撤退！

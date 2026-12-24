@@ -1,0 +1,23 @@
+# English strings the US program also compares in code (the linker pooled the displayed text with a keyword
+# the Japanese program keeps as its own ASCII literal: the message camera's "Player", AI state names, ...).
+# Translating them in place breaks the code that compares them (a speaker shown as "Player").
+# So the English stays at the address, the Chinese (from the other tables) goes into spare room after another
+# of our strings, and only the listed pointers (UI tables) are pointed at it. With no pointers listed the
+# string stays English everywhere (the table it sits in is the keyword table itself).
+# tools/cn_text/make_patch.py reads this file (it is not a string table: .tsv).
+# address<TAB>UI pointers (comma-separated, may be empty)<TAB>what
+011237e8	011237f0,0112b51c	No (shogi and Yes/No lists)
+01124f1c		Bob (movie-texture actor table)
+01124f28		Kendo (movie-texture actor table)
+01124f38		Marina (movie-texture actor table)
+01124f48		Kurotaka (movie-texture actor table)
+01124f60		Date (movie-texture actor table)
+01124f70		Arase (movie-texture actor table)
+01124fec	01124ff4	Damage (armor data list; also an AI state)
+01125b60	0112fc64	Location (status list; also the install screen)
+01125c38	01125dc4	Align (inventory commands; also a CRI file-system field)
+01126c8c	01126cbc,0112c778	Stand (blackjack; also a motion name, pointer 013a8bb4 kept)
+01126f48	01126f58	Player (baccarat; also the message camera's speaker keyword)
+0112e754	0112e7b4	Sign (cabaret profile; also an NPC action, pointer 013a1f94 kept)
+0112f4ec	0112f560	Attack (controls list; also an AI state)
+01145b10	01150f14	Rifle (weapon list; also an entity type)
