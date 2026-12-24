@@ -44,6 +44,10 @@ import cnfont  # noqa: E402
 
 ART = cn_art.read_table(cn_art.TABLE)
 
+# archive entries taken whole from the patch: the Japanese title screen (its layers and its own layout, which
+# draws them; the US title is one picture of the English logo)
+TAKE_CN = {"data/2d/cse.par/pjz_title.par", "data/2d/cse.par/pjz_title.csb"}
+
 ALIGN = 0x800
 
 
@@ -187,6 +191,12 @@ def merge_par(us, jp, cn, where, stats):
             stats["us-only entry"] += 1
             continue
         jj, jc = pj[path], pc[path]
+        if full.lower() in TAKE_CN:
+            fl, size, _, _ = cn.entries[jc]
+            us.set_body(ju, cn.bodies[jc], fl, size)
+            stats["taken from CN (Japanese title screen)"] += 1
+            changed = True
+            continue
         same = jp.bodies[jj] == cn.bodies[jc]
         if same and not art and not under:
             stats["kept (CN unchanged)"] += 1
@@ -771,6 +781,43 @@ def find_ci(root, rel):
     return cur if os.path.isfile(cur) else None
 
 
+def art_loader(us_root, cn_root):
+    """load(kind, path) for cn_art.build's `from` lines: a file of the US game ("us") or of the patch ("cn"),
+    the path going into archives (data/2d/cse.par/pjz_title.par/x.dds)"""
+    def load(kind, path):
+        root = {"us": us_root, "cn": cn_root}[kind]
+        parts = path.split("/")
+        for k in range(1, len(parts) + 1):
+            p = find_ci(root, "/".join(parts[:k]))
+            if p:
+                break
+        else:
+            raise ValueError(f"{kind}: no {path}")
+        b, rest = open(p, "rb").read(), parts[k:]
+        while rest:
+            par = Par(b)
+            pp, n = par.paths(), 1
+            while "/".join(rest[:n]) not in pp:
+                n += 1
+                if n > len(rest):
+                    raise ValueError(f"{kind}: no {path}")
+            b, rest = par.plain(pp["/".join(rest[:n])]), rest[n:]
+        return b
+    return load
+
+
+def art_only(us_root, cn_root, done):
+    """the US files the art table names with no counterpart in the patch (the loading pictures with the US
+    logo): (rel, data) drawn from the US file and other textures (`from` lines)"""
+    load = art_loader(us_root, cn_root)
+    for pat, _ in ART:
+        if any(ch in pat for ch in "*?[") or ".par/" in pat.lower() or pat.lower() in done:
+            continue
+        us_p = find_ci(us_root, pat)
+        if us_p:
+            yield pat, cn_art.build(pat, open(us_p, "rb").read(), None, ART, load)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--us", required=True)
@@ -851,6 +898,14 @@ def main():
             f.write(data)
         os.replace(dst + ".tmp", dst)
         lines.append(f"write    {rel}: {how}")
+    done = {x.lower() for x in files}
+    for rel, data in art_only(a.us, a.cn, done):
+        dst = os.path.join(a.out, "USRDIR", rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(dst + ".tmp", dst)
+        lines.append(f"write    {rel}: the US file with our art (translation/cn/art/pieces.txt; no CN counterpart)")
     print("\n".join(lines))
     print("entries:", dict(stats))
     if a.report:

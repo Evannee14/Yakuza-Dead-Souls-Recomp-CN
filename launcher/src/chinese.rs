@@ -326,9 +326,10 @@ type Px = [i64; 4];
 struct Dds {
     w: i64,
     h: i64,
-    dxt5: bool,
+    fmt: u8, // 1, 3 or 5 (DXT1/3/5)
     data: Vec<u8>,
     bw: i64,
+    bs: usize,
     cache: HashMap<(i64, i64), [Px; 16]>,
     dirty: std::collections::BTreeSet<(i64, i64)>,
 }
@@ -338,7 +339,28 @@ fn rgb565(c: u16) -> [i64; 3] {
     [((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31]
 }
 
-fn decode(dxt5: bool, b: &[u8]) -> [Px; 16] {
+fn decode(fmt: u8, b: &[u8]) -> [Px; 16] {
+    if fmt == 1 {
+        // opaque four-colour blocks; a three-colour block (c0 <= c1) has black-transparent index 3
+        let c0 = u16::from_le_bytes([b[0], b[1]]);
+        let c1 = u16::from_le_bytes([b[2], b[3]]);
+        let (p0, p1) = (rgb565(c0), rgb565(c1));
+        let pal: [Px; 4] = if c0 > c1 {
+            [[p0[0], p0[1], p0[2], 255], [p1[0], p1[1], p1[2], 255],
+             { let m = [0, 1, 2].map(|k| (2 * p0[k] + p1[k]) / 3); [m[0], m[1], m[2], 255] },
+             { let m = [0, 1, 2].map(|k| (p0[k] + 2 * p1[k]) / 3); [m[0], m[1], m[2], 255] }]
+        } else {
+            [[p0[0], p0[1], p0[2], 255], [p1[0], p1[1], p1[2], 255],
+             { let m = [0, 1, 2].map(|k| (p0[k] + p1[k]) / 2); [m[0], m[1], m[2], 255] }, [0, 0, 0, 0]]
+        };
+        let idx = u32::from_le_bytes(b[4..8].try_into().unwrap());
+        let mut out = [[0i64; 4]; 16];
+        for (i, o) in out.iter_mut().enumerate() {
+            *o = pal[((idx >> (2 * i)) & 3) as usize];
+        }
+        return out;
+    }
+    let dxt5 = fmt == 5;
     let mut alpha = [0i64; 16];
     if !dxt5 {
         let a = u64::from_le_bytes(b[..8].try_into().unwrap());
@@ -390,7 +412,18 @@ fn argmin(n: usize, key: impl Fn(usize) -> i64) -> usize {
     best
 }
 
-fn encode(dxt5: bool, px: &[Px; 16]) -> [u8; 16] {
+/// a block's bytes (the first 8 for DXT1, which has no alpha part: its four-colour mode, c0 > c1, is opaque)
+fn encode(fmt: u8, px: &[Px; 16]) -> [u8; 16] {
+    let e = encode35(fmt == 5, px);
+    if fmt != 1 {
+        return e;
+    }
+    let mut out = [0u8; 16];
+    out[..8].copy_from_slice(&e[8..]);
+    out
+}
+
+fn encode35(dxt5: bool, px: &[Px; 16]) -> [u8; 16] {
     let mut out = [0u8; 16];
     if !dxt5 {
         let mut a = 0u64;
@@ -453,20 +486,22 @@ impl Dds {
         }
         let h = u32::from_le_bytes(data[12..16].try_into().unwrap()) as i64;
         let w = u32::from_le_bytes(data[16..20].try_into().unwrap()) as i64;
-        let dxt5 = match &data[84..88] {
-            b"DXT3" => false,
-            b"DXT5" => true,
+        let fmt = match &data[84..88] {
+            b"DXT1" => 1,
+            b"DXT3" => 3,
+            b"DXT5" => 5,
             f => return Err(format!("unsupported DDS format {:?}", String::from_utf8_lossy(f))),
         };
-        Ok(Dds { w, h, dxt5, data: data.to_vec(), bw: (w + 3) / 4, cache: HashMap::new(), dirty: Default::default() })
+        let bs = if fmt == 1 { 8 } else { 16 };
+        Ok(Dds { w, h, fmt, data: data.to_vec(), bw: (w + 3) / 4, bs, cache: HashMap::new(), dirty: Default::default() })
     }
     fn off(&self, bx: i64, by: i64) -> usize {
-        128 + ((by * self.bw + bx) * 16) as usize
+        128 + (by * self.bw + bx) as usize * self.bs
     }
     fn block(&mut self, bx: i64, by: i64) -> &mut [Px; 16] {
         let o = self.off(bx, by);
-        let (dxt5, data) = (self.dxt5, &self.data);
-        self.cache.entry((bx, by)).or_insert_with(|| decode(dxt5, &data[o..o + 16]))
+        let (fmt, bs, data) = (self.fmt, self.bs, &self.data);
+        self.cache.entry((bx, by)).or_insert_with(|| decode(fmt, &data[o..o + bs]))
     }
     fn get(&mut self, x: i64, y: i64) -> Px {
         self.block(x >> 2, y >> 2)[((y & 3) * 4 + (x & 3)) as usize]
@@ -478,8 +513,9 @@ impl Dds {
     fn flush(&mut self) {
         for (bx, by) in std::mem::take(&mut self.dirty) {
             let o = self.off(bx, by);
-            let e = encode(self.dxt5, &self.cache[&(bx, by)]);
-            self.data[o..o + 16].copy_from_slice(&e);
+            let e = encode(self.fmt, &self.cache[&(bx, by)]);
+            let bs = self.bs;
+            self.data[o..o + bs].copy_from_slice(&e[..bs]);
         }
     }
 }
@@ -731,8 +767,51 @@ fn erase(us: &mut Dds, r: [i64; 4], light: bool, t: f64, g: i64, way: &str) {
     }
 }
 
-fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String, Vec<u8>>) -> Result<Vec<u8>, String> {
+/// cover rectangle d with the untouched picture's pixels (dx, dy) away, blended in over `feather` pixels at
+/// the edges (erases a logo)
+fn patch(us: &mut Dds, orig: &mut Dds, d: [i64; 4], dx: i64, dy: i64, feather: i64) {
+    for y in d[1]..d[3] {
+        for x in d[0]..d[2] {
+            let e = (x - d[0]).min(d[2] - 1 - x).min(y - d[1]).min(d[3] - 1 - y) + 1;
+            let a = if e >= feather { 255 } else { e * 255 / feather };
+            let p = orig.get((x + dx).clamp(0, us.w - 1), (y + dy).clamp(0, us.h - 1)); // kept inside
+            let q = us.get(x, y);
+            us.put(x, y, [0, 1, 2, 3].map(|c| (p[c] * a + q[c] * (255 - a) + 127) / 255));
+        }
+    }
+}
+
+/// src's rectangle s resampled to d and drawn in grey (brightest channel * tone / 255) into the green
+/// channel, all the loading pictures use
+fn mono(us: &mut Dds, src: &mut Dds, s: [i64; 4], d: [i64; 4], tone: i64, rgb: bool) {
+    let (w, h) = (d[2] - d[0], d[3] - d[1]);
+    let px = sample(src, s, w, h);
+    for j in 0..h {
+        for i in 0..w {
+            let p = px[j as usize][i as usize];
+            let (x, y) = (d[0] + i, d[1] + j);
+            if p[3] != 0 && 0 <= x && x < us.w && 0 <= y && y < us.h {
+                let v = p[0].max(p[1]).max(p[2]) * tone / 255;
+                let mut q = us.get(x, y);
+                for c in if rgb { 0..3 } else { 1..2 } {
+                    q[c] = (q[c] * (255 - p[3]) + v * p[3] + 127) / 255;
+                }
+                if rgb {
+                    q[3] = 255; // grey: all three channels, opaque (the boot screen's logo)
+                }
+                us.put(x, y, q);
+            }
+        }
+    }
+}
+
+/// another file's bytes for an art `from` step: ("us" | "cn", path under USRDIR, which may go into archives)
+type Load<'l> = dyn FnMut(&str, &str) -> Result<Vec<u8>, String> + 'l;
+
+fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String, Vec<u8>>, load: &mut Load) -> Result<Vec<u8>, String> {
     let mut us = Dds::new(us_b)?;
+    let mut orig = Dds::new(us_b)?;
+    let mut srcs: HashMap<String, Dds> = HashMap::new();
     let mut cn = match cn_b {
         Some(b) => Some(Dds::new(b)?),
         None => None,
@@ -753,6 +832,16 @@ fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String,
                 erase(&mut us, rect(o, 1)?, o[5].as_str() == Some("light"), t, int(&o[7])?, o[8].as_str().unwrap_or("hv"));
             }
             "glow" => glow(&mut us, rect(o, 1)?, rect(o, 5)?),
+            "from" => {
+                let (kind, path, name) = (o[1].as_str().unwrap_or(""), o[2].as_str().unwrap_or(""), o[3].as_str().unwrap_or(""));
+                srcs.insert(name.to_string(), Dds::new(&load(kind, path)?).map_err(|e| format!("{path}: {e}"))?);
+            }
+            "patch" => patch(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, int(&o[7])?),
+            k @ ("mono" | "grey") => {
+                let name = o[1].as_str().unwrap_or("");
+                let src = srcs.get_mut(name).ok_or_else(|| format!("art source {name} not loaded"))?;
+                mono(&mut us, src, rect(o, 2)?, rect(o, 6)?, int(&o[10])?, k == "grey");
+            }
             "piece" => {
                 let c = cn.as_mut().ok_or("an art piece needs the CN texture")?;
                 piece(&mut us, c, rect(o, 1)?, rect(o, 5)?, o[9].as_str().unwrap_or("left"));
@@ -838,7 +927,8 @@ fn build_par<'a>(ctx: &Ctx, node: &serde_json::Map<String, Value>, u: &mut Par<'
                     (Some(c), Some(jc)) => Some(c.plain(jc)?),
                     _ => None,
                 };
-                let data = art(&ub, cb.as_deref(), n["ops"].as_array().ok_or("bad art node")?, &ctx.labels)
+                let mut no = |_: &str, p: &str| -> Result<Vec<u8>, String> { Err(format!("{p}: art sources inside archives are not supported")) };
+                let data = art(&ub, cb.as_deref(), n["ops"].as_array().ok_or("bad art node")?, &ctx.labels, &mut no)
                     .map_err(|e| format!("{path}: {e}"))?;
                 u.set_body(ju, std::borrow::Cow::Owned(data), 0, 0);
             }
@@ -846,6 +936,48 @@ fn build_par<'a>(ctx: &Ctx, node: &serde_json::Map<String, Value>, u: &mut Par<'
         }
     }
     Ok(())
+}
+
+/// a file of the installed US game ("us") or of the patch ("cn"), the path going into archives
+/// (data/2d/cse.par/pjz_title.par/x.dds), as tools/cn_merge.py art_loader
+fn load_src(usrdir: &Path, k: &mut Pkg, kind: &str, path: &str) -> Result<Vec<u8>, String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let mut found = None;
+    for n in 1..=parts.len() {
+        let rel = parts[..n].join("/");
+        if n < parts.len() && !rel.to_lowercase().ends_with(".par") {
+            continue; // a folder (the PKG lists folders as entries too)
+        }
+        let b = match kind {
+            "us" => fs::read(usrdir.join(&rel)).ok(),
+            "cn" => k.usrdir_file(&rel)?,
+            _ => return Err(format!("unknown art source {kind}")),
+        };
+        if let Some(b) = b {
+            found = Some((b, n));
+            break;
+        }
+    }
+    let (mut b, mut at) = found.ok_or_else(|| format!("{kind}: no {path}"))?;
+    while at < parts.len() {
+        let next = {
+            let par = Par::parse(&b)?;
+            let pp = par.paths();
+            let mut n = 1;
+            loop {
+                if at + n > parts.len() {
+                    return Err(format!("{kind}: no {path}"));
+                }
+                if let Some(&j) = pp.get(&parts[at..at + n].join("/")) {
+                    break (par.plain(j)?, n);
+                }
+                n += 1;
+            }
+        };
+        b = next.0;
+        at += next.1;
+    }
+    Ok(b)
 }
 
 /// a writer that hashes what it writes
@@ -951,7 +1083,8 @@ pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path
                 w.write_all(&undelta(&node["ops"], srcs)?).map_err(err)?;
             }
             "art" => {
-                let data = art(ub.as_deref().ok_or("no US file")?, cb.as_deref(), node["ops"].as_array().ok_or("bad art")?, &ctx.labels)
+                let mut load = |kind: &str, path: &str| load_src(usrdir, &mut k, kind, path);
+                let data = art(ub.as_deref().ok_or("no US file")?, cb.as_deref(), node["ops"].as_array().ok_or("bad art")?, &ctx.labels, &mut load)
                     .map_err(|e| format!("{rel}: {e}"))?;
                 w.write_all(&data).map_err(err)?;
             }
@@ -973,7 +1106,8 @@ pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path
         }
     }
     set_p(p, "Writing the Chinese menu text…", 0.92);
-    let n = write_text_patch(recipe, eboot, &tmp.join(TEXT_PATCH))?;
+    let mut load = |kind: &str, path: &str| load_src(usrdir, &mut k, kind, path);
+    let n = write_text_patch(recipe, eboot, &tmp.join(TEXT_PATCH), &ctx.labels, &mut load)?;
     fs::write(tmp.join(DONE), format!("{FORMAT}\n{total} files, {n} text entries\n")).map_err(err)?;
     if out.exists() {
         fs::remove_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -984,7 +1118,7 @@ pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path
 
 /// The menus' text patch (engine runtime/prx/text_patch.h): our Chinese bytes by guest address, each with the
 /// English bytes it replaces, read from the package's EBOOT (the engine writes an entry only over those bytes).
-pub fn write_text_patch(recipe: &Value, eboot: &Path, out: &Path) -> Result<usize, String> {
+pub fn write_text_patch(recipe: &Value, eboot: &Path, out: &Path, labels: &HashMap<String, Vec<u8>>, load: &mut Load) -> Result<usize, String> {
     let b = fs::read(eboot).map_err(|e| format!("{}: {e}", eboot.display()))?;
     if b.len() < 0x40 || &b[..4] != b"\x7fELF" {
         return Err(format!("{}: not an ELF", eboot.display()));
@@ -1016,6 +1150,37 @@ pub fn write_text_patch(recipe: &Value, eboot: &Path, out: &Path) -> Result<usiz
             return Err(format!("{}: not the US executable the Chinese menus were made for", eboot.display()));
         }
         s.push_str(&format!("{va} {} {}\n", orig.iter().map(|x| format!("{x:02x}")).collect::<String>(), e[1].as_str().unwrap_or("")));
+    }
+    // textures inside the EBOOT (the boot screen's logo): drawn from the player's EBOOT and the patch's files,
+    // written as entries for the blocks that change
+    let hexs = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    for t in recipe["eboot_art"].as_array().map(|v| v.as_slice()).unwrap_or(&[]) {
+        let (name, va) = (t["name"].as_str().unwrap_or(""), t["va"].as_str().unwrap_or(""));
+        let v = u64::from_str_radix(va, 16).map_err(err)?;
+        let (off, sv, _) = segs.iter().find(|(_, sv, fs_)| *sv <= v && v < sv + fs_).ok_or_else(|| format!("{va}: not in the EBOOT"))?;
+        let o = (off + v - sv) as usize;
+        let hdr = b.get(o..o + 128).ok_or_else(|| format!("{va}: outside the EBOOT"))?;
+        let h = u32::from_le_bytes(hdr[12..16].try_into().unwrap()) as usize;
+        let w = u32::from_le_bytes(hdr[16..20].try_into().unwrap()) as usize;
+        let bs = if &hdr[84..88] == b"DXT1" { 8 } else { 16 };
+        let tex = b.get(o..o + 128 + w.div_ceil(4) * h.div_ceil(4) * bs).ok_or_else(|| format!("{va}: outside the EBOOT"))?;
+        let new = art(tex, None, t["ops"].as_array().ok_or("bad recipe: eboot_art")?, labels, load).map_err(|e| format!("{name}: {e}"))?;
+        if sha1(&new) != t["out"].as_str().unwrap_or("") {
+            return Err(format!("{name}: not the US executable the Chinese edition was made for"));
+        }
+        let mut i = 0;
+        while i < new.len() {
+            if new[i] == tex[i] {
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            while j < new.len() && j - i < 4096 && (new[j] != tex[j] || new[j..new.len().min(j + 8)] != tex[j..new.len().min(j + 8)]) {
+                j += 1;
+            }
+            s.push_str(&format!("{:08x} {} {}\n", v as usize + i, hexs(&tex[i..j]), hexs(&new[i..j])));
+            i = j;
+        }
     }
     fs::write(out, s).map_err(err)?;
     Ok(text.len())
@@ -1092,8 +1257,11 @@ mod tests {
     #[test]
     fn dxt_round_trip_of_a_flat_block() {
         let px = [[200, 100, 50, 255]; 16];
-        let e = encode(true, &px);
-        let d = decode(true, &e);
+        let e = encode(5, &px);
+        let d = decode(5, &e);
         assert_eq!(d[0][3], 255);
+        let e = encode(1, &px);
+        let d = decode(1, &e[..8]);
+        assert_eq!(d[5], [197, 101, 49, 255]);
     }
 }

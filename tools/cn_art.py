@@ -14,6 +14,15 @@ install time from the player's files (cn_merge.py calls build() for the files th
 Table: a `file: <glob of the path under USRDIR>` line starts a section for the files it matches (several
 sections may match one file; they apply in order); then
     clear  x0 y0 x1 y1                    make a rectangle of the US texture transparent
+    from us|cn <path> as <name>           another texture as a source (the US game's or the patch's; the path
+                                          may go into archives: data/2d/cse.par/pjz_title.par/x.dds)
+    patch  x0 y0 x1 y1  dx dy feather     cover the rectangle with the untouched picture's pixels (dx, dy) away,
+                                          blended in over `feather` pixels at the edges (erases a logo)
+    mono <name> x0 y0 x1 y1  x0 y0 x1 y1 tone
+                                          draw <name>'s rectangle into the second in grey (brightest channel * tone
+                                          / 255), green channel only (the loading pictures)
+    grey <name> x0 y0 x1 y1  x0 y0 x1 y1 tone
+                                          the same into all three channels, opaque (the boot screen's logo)
     piece  x0 y0 x1 y1  x0 y0 x1 y1 [how] take the patch's rectangle (first) into the US rectangle (second): the
                                           US rectangle is cleared, the piece is scaled down to fit it if larger
                                           (keeping its shape), centred vertically and placed as `how` says:
@@ -53,20 +62,21 @@ class Dds:
             raise ValueError("not a DDS file")
         self.h, self.w = struct.unpack_from("<II", data, 12)
         self.fmt = data[84:88]
-        if self.fmt not in (b"DXT3", b"DXT5"):
+        if self.fmt not in (b"DXT1", b"DXT3", b"DXT5"):
             raise ValueError(f"unsupported DDS format {self.fmt!r}")
         self.data = bytearray(data)
         self.bw = (self.w + 3) // 4
+        self.bs = 8 if self.fmt == b"DXT1" else 16
         self.cache = {}
 
     def off(self, bx, by):
-        return 128 + (by * self.bw + bx) * 16
+        return 128 + (by * self.bw + bx) * self.bs
 
     def block(self, bx, by):
         k = (bx, by)
         if k not in self.cache:
             o = self.off(bx, by)
-            self.cache[k] = decode(self.fmt, self.data[o:o + 16])
+            self.cache[k] = decode(self.fmt, self.data[o:o + self.bs])
         return self.cache[k]
 
     def get(self, x, y):
@@ -80,7 +90,7 @@ class Dds:
     def flush(self):
         for bx, by in sorted(self.dirty):
             o = self.off(bx, by)
-            self.data[o:o + 16] = encode(self.fmt, self.cache[(bx, by)])
+            self.data[o:o + self.bs] = encode(self.fmt, self.cache[(bx, by)])
         self.dirty = set()
 
     dirty = set()
@@ -91,6 +101,17 @@ def rgb565(c):
 
 
 def decode(fmt, b):
+    if fmt == b"DXT1":
+        # opaque four-colour blocks; a three-colour block (c0 <= c1) has black-transparent index 3
+        c0, c1 = struct.unpack_from("<HH", b, 0)
+        p0, p1 = rgb565(c0), rgb565(c1)
+        if c0 > c1:
+            pal = [p0 + [255], p1 + [255], [(2 * p0[k] + p1[k]) // 3 for k in range(3)] + [255],
+                   [(p0[k] + 2 * p1[k]) // 3 for k in range(3)] + [255]]
+        else:
+            pal = [p0 + [255], p1 + [255], [(p0[k] + p1[k]) // 2 for k in range(3)] + [255], [0, 0, 0, 0]]
+        idx = struct.unpack_from("<I", b, 4)[0]
+        return [list(pal[(idx >> (2 * i)) & 3]) for i in range(16)]
     if fmt == b"DXT3":
         a = int.from_bytes(b[:8], "little")
         alpha = [((a >> (4 * i)) & 15) * 17 for i in range(16)]
@@ -114,7 +135,9 @@ def to565(p):
 
 
 def encode(fmt, px):
-    if fmt == b"DXT3":
+    if fmt == b"DXT1":
+        ab = b""            # no alpha: the four-colour mode below (c0 > c1) is opaque
+    elif fmt == b"DXT3":
         a = 0
         for i, p in enumerate(px):
             a |= ((p[3] + 8) // 17) << (4 * i)
@@ -312,6 +335,37 @@ def image(us, name, d, keep=False):
                 us.put(x0 + i, y0 + j, p)
 
 
+def patch(us, orig, d, dx, dy, feather):
+    """Cover rectangle d with the untouched picture's pixels (dx, dy) away (grunge from beside the logo),
+    blended in over `feather` pixels at the edges so no seam shows."""
+    for y in range(d[1], d[3]):
+        for x in range(d[0], d[2]):
+            e = min(x - d[0], d[2] - 1 - x, y - d[1], d[3] - 1 - y) + 1
+            a = 255 if e >= feather else e * 255 // feather
+            p = orig.get(min(max(x + dx, 0), us.w - 1), min(max(y + dy, 0), us.h - 1))   # kept inside
+            q = us.get(x, y)
+            us.put(x, y, [(p[c] * a + q[c] * (255 - a) + 127) // 255 for c in range(4)])
+
+
+def mono(us, src, s, d, tone, rgb=False):
+    """src's rectangle s resampled to d and drawn in grey (its brightness times tone/255) into the green
+    channel, which is all the loading pictures use (the game shows them grey)."""
+    w, h = d[2] - d[0], d[3] - d[1]
+    px = sample(src, s, w, h)
+    for j in range(h):
+        for i in range(w):
+            p = px[j][i]
+            x, y = d[0] + i, d[1] + j
+            if p[3] and 0 <= x < us.w and 0 <= y < us.h:
+                v = max(p[0], p[1], p[2]) * tone // 255
+                q = list(us.get(x, y))
+                for c in ((0, 1, 2) if rgb else (1,)):
+                    q[c] = (q[c] * (255 - p[3]) + v * p[3] + 127) // 255
+                if rgb:
+                    q[3] = 255
+                us.put(x, y, q)
+
+
 def read_table(path):
     sections, cur = [], None
     for n, line in enumerate(open(path, encoding="utf-8"), 1):
@@ -331,6 +385,12 @@ def read_table(path):
                            (float(w[6]), int(w[7]) if len(w) > 7 else 1, w[8] if len(w) > 8 else "hv")))
         elif w[0] == "glow" and cur and len(w) == 9:
             cur[1].append(("glow", tuple(map(int, w[1:5])), tuple(map(int, w[5:9])), None))
+        elif w[0] == "from" and cur and len(w) == 5 and w[1] in ("us", "cn") and w[3] == "as":
+            cur[1].append(("from", w[1], w[2], w[4]))
+        elif w[0] == "patch" and cur and len(w) == 8:
+            cur[1].append(("patch", tuple(map(int, w[1:5])), tuple(map(int, w[5:8])), None))
+        elif w[0] in ("mono", "grey") and cur and len(w) == 11:
+            cur[1].append((w[0], w[1], tuple(map(int, w[2:6])), tuple(map(int, w[6:11]))))
         elif w[0] == "piece" and cur and len(w) in (9, 10):
             how = w[9] if len(w) == 10 else "left"
             if how not in ("left", "center", "fit", "copy"):
@@ -356,17 +416,27 @@ def has_under(prefix, sections):
     return False
 
 
-def build(rel, us_b, cn_b, table=TABLE):
+def build(rel, us_b, cn_b, table=TABLE, load=None):
     """The US texture with the patch's pieces and our labels, or None if the table has nothing for this file.
-    cn_b may be None when the file's lines only clear or place our own labels."""
+    cn_b may be None when the file's lines only clear or place our own labels. load(kind, path) returns another
+    file's bytes ("us": the US game's, "cn": the patch's; a path may go into archives) for `from` lines."""
     ops = ops_for(rel, read_table(table) if isinstance(table, str) else table)
     if not ops:
         return None
     us = Dds(us_b)
     cn = Dds(cn_b) if cn_b is not None else None
     us.dirty = set()
+    orig, srcs = Dds(us_b), {}
     for kind, a, b, how in ops:
-        if kind == "clear":
+        if kind == "from":
+            if load is None:
+                raise ValueError(f"{rel}: a `from` line needs the other files")
+            srcs[how] = Dds(load(a, b))
+        elif kind == "patch":
+            patch(us, orig, a, b[0], b[1], b[2])
+        elif kind in ("mono", "grey"):
+            mono(us, srcs[a], b, how[0:4], how[4], kind == "grey")
+        elif kind == "clear":
             clear(us, a)
         elif kind == "glow":
             glow(us, a, b)
