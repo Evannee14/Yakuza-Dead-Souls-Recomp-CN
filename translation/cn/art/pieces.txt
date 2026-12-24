@@ -235,3 +235,21 @@ clear  24 336 233 397
 image  bw_6  26 338 231 395
 clear  257 336 493 397
 image  bw_12  259 338 491 395
+# karaoke play: Hold → 长按, Rapid → 连打, Original → 原调, Key → 音调
+file: data/2d/cse.par/pjz_mg_karaoke.par/2d_jm_mg_karaoke.dds
+erase  532 8 596 34  light 170 2
+over   kp_hold  537 9 589 33
+erase  531 45 597 67  light 245 1 h
+erase  531 45 597 67  dark 125 1 h
+over   kp_rapid  537 43 589 67
+clear  213 485 287 508
+image  kp_original  215 487 285 506
+clear  829 468 901 510
+image  kp_key  831 470 895 508
+# massage: Update → 更新 (the JP button: the same in simplified Chinese)
+file: data/2d/cse.par/pjz_mg_massage_finish.par/2d_jm_mg_mas_end.dds
+piece  345 0 486 66   345 0 486 66 copy
+# roulette: One-on-One → 单挑决胜
+file: data/2d/cse.par/pjz_mg_roulette.par/2d_mn_mg_roulette01.dds
+clear  254 416 652 498
+image  one_on_one  257 419 649 495
