@@ -98,8 +98,6 @@ BLUS30826 saves; RPCS3 saves can be copied in).*
 
 - 目前仅支持 Windows。<br>
   *Windows only for now.*
-- 游戏内设置菜单（F2）暂为英文。<br>
-  *The in-game settings menu (F2) is in English.*
 - 部分小游戏、教学目标、邮件等中文内容尚未在游戏中全部验证，如发现英文、乱码或错位，欢迎反馈。<br>
   *Some Chinese text (minigames, tutorial goals, mail) has not all been seen in play yet: please report any
   English, garbled or misplaced text.*
