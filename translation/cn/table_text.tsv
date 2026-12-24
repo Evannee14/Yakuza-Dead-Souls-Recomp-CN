@@ -1,0 +1,5 @@
+# Our Chinese for column-table rows the US release added (no Japanese row, so no line from 美希命).
+# archive/entry<TAB>US row<TAB>column<TAB>Chinese (\n breaks the line); the English is in the comment.
+# explanation.bin row 10: "Part I Chapter 2: Cut Off" / "Who are these freaks?! Rgh, guess I've got no choice..."
+data/bootpar/boot.par/explanation.bin	10	0	Chapter1-2
+data/bootpar/boot.par/explanation.bin	10	2	这些怪物到底是怎么回事!?\n可恶，看来别无选择了……

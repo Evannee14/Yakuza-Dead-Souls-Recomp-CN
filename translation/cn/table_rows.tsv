@@ -1,0 +1,11 @@
+# Tables and string lists whose rows the US release added or dropped, where nothing pairs the rows by itself
+# (tools/cn_merge.py pairs the others itself). archive/entry<TAB>US rows<TAB>JP rows (first-last, inclusive).
+# complete_minigame.bin: the US dropped Answer×Answer (JP rows 37-42, the six quiz kinds).
+data/pausepar/pause.par/complete_minigame.bin	0-36	0-36
+data/pausepar/pause.par/complete_minigame.bin	37-45	43-51
+# dispose_string.bin (indexed names): the US dropped 実験体アラハバキＡ (JP 1310); US 1308 Pops, 1309 Onraki
+# Prototype Beta, 1310 Arahabaki Prototype B.
+data/wdr_par/wdr.par/dispose_string.bin	1308-1309	1308-1309
+data/wdr_par/wdr.par/dispose_string.bin	1310-1310	1311-1311
+data/wdr_par/common.par/dispose_string.bin	1308-1309	1308-1309
+data/wdr_par/common.par/dispose_string.bin	1310-1310	1311-1311
