@@ -40,6 +40,7 @@
 #include "../../include/ps3emu/ps3_savedlg.h"
 #include "../../include/ps3emu/ps3_msgdlg.h"
 #include "rsx_image_io.h"
+#include "vk_overlay_i18n.h"
 #include "vk_overlay_theme.h"   /* the menu's look (Hero blue / Infamous red) */
 
 #include <atomic>
@@ -436,6 +437,7 @@ static void glyph(ImDrawList* dl, ImVec2 c, float r, int which)
 /* A clickable "<glyph> label  (key)" in the footer. */
 static bool hint_button(const char* id, int which, const char* label, const char* key, bool enabled, float k)
 {
+    label = vk_ov_tr(label);
     ImFont* f = ImGui::GetFont();
     const float fs = ImGui::GetFontSize();
     const ImVec2 ls = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, label);
@@ -521,10 +523,10 @@ static void draw_row(int i, const SdRow& r, float k, bool live, double now, unsi
         dl->AddText(f, small, ImVec2(p1.x - pad - date_w, ty + (big - small) * 0.5f), col_dim(), when);
     }
     dl->PushClipRect(ImVec2(tx, p0.y), ImVec2(p1.x - pad - date_w - 12.0f * k, p1.y), true);
-    dl->AddText(f, big, ImVec2(tx, ty), col_text(), row_name(r));
+    dl->AddText(f, big, ImVec2(tx, ty), col_text(), r.is_new ? vk_ov_tr(row_name(r)) : row_name(r));
     dl->PopClipRect();
     ty += big + 3.0f * k;
-    const char* d = r.is_new ? (r.title.empty() ? "Make a new save." : r.title.c_str()) : r.detail.c_str();
+    const char* d = r.is_new ? (r.title.empty() ? vk_ov_tr("Make a new save.") : r.title.c_str()) : r.detail.c_str();
     for (int line = 0; line < 4 && *d && ty + small <= p1.y - 2.0f * k; line++) {
         const char* e = strchr(d, '\n');
         if (!e) e = d + strlen(d);
@@ -549,7 +551,7 @@ static void draw_confirm(float k, unsigned* act)
     if (ImGui::Begin("##savedlg_confirm", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav |
                                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
         ImGui::PushFont(vk_ov_theme_bold(), ImGui::GetStyle().FontSizeBase * 1.2f);
-        ImGui::TextUnformatted(s_confirm == 1 ? "Overwrite this save?" : "Delete this save?");
+        ImGui::TextUnformatted(vk_ov_tr(s_confirm == 1 ? "Overwrite this save?" : "Delete this save?"));
         ImGui::PopFont();
         if (r) {
             char when[40];
@@ -560,7 +562,7 @@ static void draw_confirm(float k, unsigned* act)
             ImGui::PopStyleColor();
         }
         ImGui::Spacing();
-        ImGui::TextUnformatted(s_confirm == 1 ? "The game saved in it will be replaced." : "It cannot be brought back.");
+        ImGui::TextUnformatted(vk_ov_tr(s_confirm == 1 ? "The game saved in it will be replaced." : "It cannot be brought back."));
         ImGui::Spacing();
         const ImVec2 bs(140.0f * k, 0.0f);
         for (int b = 0; b < 2; b++) {   /* Yes, No: the highlighted one is where the pad is */
@@ -570,7 +572,7 @@ static void draw_confirm(float k, unsigned* act)
         }
         ImGui::Spacing();
         ImGui::PushStyleColor(ImGuiCol_Text, vk_ov_theme().text_dim);
-        ImGui::TextUnformatted("Left / Right: choose    Cross / Enter: confirm    Circle / Esc: back");
+        ImGui::TextUnformatted(vk_ov_tr("Left / Right: choose    Cross / Enter: confirm    Circle / Esc: back"));
         ImGui::PopStyleColor();
     }
     ImGui::End();
@@ -602,13 +604,13 @@ static void draw_list(float k, unsigned act, double now, bool blocked)
         int saves = 0;
         for (const SdRow& r : s_rows) { if (!r.is_new) saves++; if (game.empty() && !r.title.empty() && !r.is_new) game = r.title; }
         ImGui::PushStyleColor(ImGuiCol_Text, vk_ov_theme().text_dim);
-        ImGui::Text("%s%s%d saved game%s", game.c_str(), game.empty() ? "" : "    ", saves, saves == 1 ? "" : "s");
+        ImGui::Text("%s%s%s", game.c_str(), game.empty() ? "" : "    ", vk_ov_trf("%d saved game%s", saves, saves == 1 ? "" : "s"));
         ImGui::PopStyleColor();
         const float footer = ImGui::GetFontSize() * 1.6f + ImGui::GetStyle().ItemSpacing.y * 2.0f +
                              (s_msg.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing()) + 6.0f * k;
         ImGui::BeginChild("##savedlg_list", ImVec2(0, -footer), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoNav);
         if (n == 0) {
-            const char* t = "There is no saved data.";
+            const char* t = vk_ov_tr("There is no saved data.");
             const ImVec2 ts = ImGui::CalcTextSize(t);
             const ImVec2 av = ImGui::GetContentRegionAvail();
             ImGui::SetCursorPos(ImVec2((av.x - ts.x) * 0.5f, (av.y - ts.y) * 0.45f));
@@ -622,7 +624,7 @@ static void draw_list(float k, unsigned act, double now, bool blocked)
         const bool can_del = live && !s_confirm && n > 0 && !s_rows[s_cur].is_new;
         const char* ok = !n ? "Select" : !s_is_save ? "Load" : s_rows[s_cur].is_new ? "Save" : "Overwrite";
         if (!live && s_answered && s_action == PS3_SAVEDLG_DELETE) {
-            ImGui::TextUnformatted("Deleting...");
+            ImGui::TextUnformatted(vk_ov_tr("Deleting..."));
         } else {
             if (hint_button("##ok", 0, ok, "Enter", can_pick, k) && now - s_open_t >= kGrace) act |= A_OK;
             ImGui::SameLine(0.0f, 18.0f * k);
@@ -687,7 +689,7 @@ static void draw_msg(float k, unsigned act, double now, ps3_msgdlg_answer_fn* fi
                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
         ImGui::PushFont(NULL, ImGui::GetStyle().FontSizeBase * 1.15f);
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextUnformatted(s_md_text.c_str());
+        ImGui::TextUnformatted(vk_ov_wrap(ImGui::GetFont(), ImGui::GetFontSize(), s_md_text.c_str(), ImGui::GetContentRegionAvail().x).c_str());
         ImGui::PopTextWrapPos();
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(1.0f, 12.0f * k));
@@ -703,9 +705,9 @@ static void draw_msg(float k, unsigned act, double now, ps3_msgdlg_answer_fn* fi
         }
         ImGui::Dummy(ImVec2(1.0f, 6.0f * k));
         ImGui::PushStyleColor(ImGuiCol_Text, vk_ov_theme().text_dim);
-        ImGui::TextUnformatted(yesno ? (s_md_cancel ? "Left / Right: choose    Cross / Enter: confirm    Circle / Esc: back"
+        ImGui::TextUnformatted(vk_ov_tr(yesno ? (s_md_cancel ? "Left / Right: choose    Cross / Enter: confirm    Circle / Esc: back"
                                                     : "Left / Right: choose    Cross / Enter: confirm")
-                                     : (s_md_cancel ? "Cross / Enter: OK    Circle / Esc: back" : "Cross / Enter: OK"));
+                                     : (s_md_cancel ? "Cross / Enter: OK    Circle / Esc: back" : "Cross / Enter: OK")));
         ImGui::PopStyleColor();
     }
     ImGui::End();

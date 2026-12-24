@@ -113,16 +113,16 @@ static void update_confirm(void)
     if (s_upd_ask != 2) return;
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Quit and update?###updask", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+    if (!ImGui::BeginPopupModal(vk_ov_tr("Quit and update?###updask"), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
                                                                 ImGuiWindowFlags_NoSavedSettings)) {
         s_upd_ask = 0; s_upd_cancel = false; return;
     }
-    ImGui::TextUnformatted("The game closes and Setup updates it, in its own window.");
-    ImGui::TextUnformatted("Progress since your last save is lost. Your saves, settings and mods are kept.");
+    ImGui::TextUnformatted(vk_ov_tr("The game closes and Setup updates it, in its own window."));
+    ImGui::TextUnformatted(vk_ov_tr("Progress since your last save is lost. Your saves, settings and mods are kept."));
     ImGui::Spacing();
-    const bool go = ImGui::Button("Quit and update");
+    const bool go = ImGui::Button(vk_ov_tr("Quit and update"));
     ImGui::SameLine();
-    const bool cancel = ImGui::Button("Cancel");
+    const bool cancel = ImGui::Button(vk_ov_tr("Cancel"));
     ImGui::SetItemDefaultFocus();   /* Cancel: a stray Cross does not quit */
     if (cancel || s_upd_cancel) { s_upd_ask = 0; s_upd_cancel = false; ImGui::CloseCurrentPopup(); }   /* [menu-e] Esc / Circle too */
     else if (go) {

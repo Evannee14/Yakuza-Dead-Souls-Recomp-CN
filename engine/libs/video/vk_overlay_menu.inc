@@ -259,29 +259,32 @@ static ImU32 dim(ImU32 c, bool d) { return d ? (c & 0x00FFFFFFu) | ((((c >> 24) 
 static ImFont* f_reg(void) { return ImGui::GetIO().Fonts->Fonts[0]; }
 static ImFont* f_bold(void) { ImFont* b = vk_ov_theme_bold(); return b ? b : f_reg(); }
 static ImFont* f_semi(void) { return s_font_semi ? s_font_semi : f_bold(); }
-static float tw(ImFont* f, float px, const char* t) { return f->CalcTextSizeA(S(px), FLT_MAX, 0.0f, t).x; }
-static void txt(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, const char* t) { dl->AddText(f, S(px), p, col, t); }
+/* (Kenzan) every text goes through vk_ov_tr here, as it is drawn (vk_overlay_i18n.h) */
+static float tw(ImFont* f, float px, const char* t) { return f->CalcTextSizeA(S(px), FLT_MAX, 0.0f, vk_ov_tr(t)).x; }
+static void txt(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, const char* t) { dl->AddText(f, S(px), p, col, vk_ov_tr(t)); }
 /* "Barlow Condensed": the bold face drawn narrower (its vertices squeezed) */
 static float tw_cond(float px, const char* t, float sx = 0.84f) { return tw(f_bold(), px, t) * sx; }
 static void txt_cond(ImDrawList* dl, float px, ImVec2 p, ImU32 col, const char* t, float sx = 0.84f)
 {
     const int v0 = dl->VtxBuffer.Size;
-    dl->AddText(f_bold(), S(px), p, col, t);
+    dl->AddText(f_bold(), S(px), p, col, vk_ov_tr(t));
     for (int i = v0; i < dl->VtxBuffer.Size; i++) dl->VtxBuffer[i].pos.x = p.x + (dl->VtxBuffer[i].pos.x - p.x) * sx;
 }
 /* letter-spaced caps ("SETTINGS") */
 static float txt_spaced(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, const char* t, float sp)
 {
     float x = p.x;
-    for (const char* c = t; *c; c++) {
-        if (dl) dl->AddText(f, S(px), ImVec2(x, p.y), col, c, c + 1);
-        x += f->CalcTextSizeA(S(px), FLT_MAX, 0.0f, c, c + 1).x + S(sp);
+    for (const char* c = vk_ov_tr(t), *e; *c; c = e) {
+        for (e = c + 1; (*e & 0xC0) == 0x80; e++) {}   /* a whole UTF-8 character */
+        if (dl) dl->AddText(f, S(px), ImVec2(x, p.y), col, c, e);
+        x += f->CalcTextSizeA(S(px), FLT_MAX, 0.0f, c, e).x + S(sp);
     }
     return x - p.x;
 }
 /* the text in at most w pixels: smaller (to 80%), then cut with "..." */
 static void txt_fit(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, const char* t, float w, float align = 0.0f)
 {
+    t = vk_ov_tr(t);
     float size = px, width = tw(f, size, t);
     if (width > w) { size = px * (w / width > 0.8f ? w / width : 0.8f); width = tw(f, size, t); }
     if (width <= w + 0.5f) {
@@ -289,7 +292,7 @@ static void txt_fit(ImDrawList* dl, ImFont* f, float px, ImVec2 p, ImU32 col, co
         return;
     }
     std::string s = t;
-    while (!s.empty() && tw(f, size, (s + "...").c_str()) > w) s.pop_back();
+    while (!s.empty() && tw(f, size, (s + "...").c_str()) > w) { while (s.size() > 1 && (s.back() & 0xC0) == 0x80) s.pop_back(); s.pop_back(); }
     s += "...";
     dl->AddText(f, S(size), ImVec2(p.x, p.y + (S(px) - S(size)) * 0.5f), col, s.c_str());
 }
@@ -904,6 +907,7 @@ static std::string cheat_brief(const char* help, std::string* status)
     if (!help || !*help) return "";
     const char* nl = strchr(help, '\n');
     if (nl && status) { const char* last = strrchr(help, '\n'); *status = first_line(last + 1); }
+    if (vk_ov_zh()) return first_line(vk_ov_tr(help), 2000);
     return first_line(help, 200);
 }
 static std::string cheat_val(const ps3_cheat* c, double v)
@@ -998,8 +1002,8 @@ static void page_about(Rows& R)
     mrow_info(R, "port", "Yakuza: Dead Souls PC port", ver);
     mrow_info(R, "by", "by Ivan");
     mrow_info(R, "engine", "Engine: ps3recomp, from the inFAMOUS 2 port by Sami Enazi");
-    mrow_action(R, "page", "Project page", "Open", [] { about_open_url(ABOUT_PROJECT_URL); })
-        .d("Opens in your browser.").st(std::string(ABOUT_PROJECT_URL).substr(8));
+    mrow_action(R, "page", "Project page", "Open", [] { about_open_url(about_project_url()); })
+        .d("Opens in your browser.").st(std::string(about_project_url()).substr(8));
     if (!f.support_url.empty()) {
         const std::string url = f.support_url;
         mrow_action(R, "support", "Support the developer", "Open", [url] { about_open_url(url); })
@@ -1183,14 +1187,18 @@ static void draw_chip(ImDrawList* dl, ImVec2 rmax, int when, bool env, float* ou
 }
 
 /* The card bottom right over the game. Returns its top. */
-static float draw_card(ImDrawList* dl, const Card& cd, float W, float H, bool show_split)
+static float draw_card(ImDrawList* dl, const Card& card, float W, float H, bool show_split)
 {
+    Card cd = card;
     const float cw = S(L_CARDW), pad_x = S(20), pad_y = S(18), inner = cw - 2 * pad_x;
     float x = W - S(L_CARDM) - cw;
     const float minx = S(L_COLX + L_COLW + 20);
     if (x < minx && W - S(L_CARDM) - minx >= S(240)) x = minx;
     const float w = W - S(L_CARDM) - x, iw = w - 2 * pad_x;
     (void)inner;
+    cd.desc = vk_ov_wrap(f_reg(), S(14), vk_ov_tr(card.desc.c_str()), iw);
+    cd.status = vk_ov_wrap(f_reg(), S(12.5f), vk_ov_tr(card.status.c_str()), iw);
+    cd.note = vk_ov_wrap(f_reg(), S(12.5f), vk_ov_tr(card.note.c_str()), iw);
     /* height */
     ImVec2 pic_sz(0, 0);
     if (cd.pic) {
@@ -1460,14 +1468,14 @@ static void remap_page(ImDrawList* dl, ImVec2 a, float w, float h, double now, b
                                      "F1-F3, F7, F9, F11 and the Windows key stay the window's. Alt binds; Alt+Enter, Alt+Tab and Alt+F4 still work."; }
             continue;
         }
-        const PrmRow& r = prm_rows[i];
+        const PrmRow& r = prm_rows[i];   /* the first 16 are the buttons: what "does" says of them is another game's (not shown in Chinese) */
         int slots[2];
         const int extra = prm_key_slots(&m, r.ctl, s_rm.order[r.ctl], slots);
         s_rm.order[r.ctl][0] = slots[0]; s_rm.order[r.ctl][1] = slots[1];
         if (s_rm.state != RM_IDLE && s_rm.ctl == r.ctl) { cap_slots[0] = slots[0]; cap_slots[1] = slots[1]; }
         { const float nw = tw(f_semi(), 14, r.name);
           txt(cl, f_semi(), 14, ImVec2(ra.x + S(12), cy - S(9)), focus ? IM_COL32_WHITE : C_LABEL, r.name);
-          txt_fit(cl, f_reg(), 12.5f, ImVec2(ra.x + S(12) + nw + S(6), cy - S(7)), C_MUTED2, r.does, cells_x - (ra.x + S(12) + nw + S(6)) - S(6)); }
+          txt_fit(cl, f_reg(), 12.5f, ImVec2(ra.x + S(12) + nw + S(6), cy - S(7)), C_MUTED2, vk_ov_zh() && i < 16 ? "" : r.does, cells_x - (ra.x + S(12) + nw + S(6)) - S(6)); }
         for (int col = 0; col < 4; col++) {
             char name[48], tmp[24];
             if (col < 2) {
@@ -1683,7 +1691,7 @@ static void draw_menu(double now)
         const bool on = t == s_tab, h = mouse && hov(a, b);
         rect(dl, a, b, on ? acc_soft() : h ? rgba(255, 255, 255, 0.06f) : 0, 10);
         icon(dl, tab_page(t), ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), S(20), on ? acc() : h ? C_LABEL : C_MUTED);
-        if (h) { ImGui::SetTooltip("%s", kTabName[tab_page(t)]); if (ImGui::IsMouseClicked(0)) s_tab_want = t; }
+        if (h) { ImGui::SetTooltip("%s", vk_ov_tr(kTabName[tab_page(t)])); if (ImGui::IsMouseClicked(0)) s_tab_want = t; }
     }
 
     /* the header */
@@ -1691,8 +1699,9 @@ static void draw_menu(double now)
     float y = S(L_TOP);
     { std::string small = "SETTINGS", big = kTabName[tab_page(s_tab)];
       if (s_sub) { small = kTabName[tab_page(s_tab)]; big = s_sub == SUB_REMAP ? "Buttons and keys" : s_sub == SUB_ZIP ? "Install from a zip" : "What's new"; }
-      for (char& ch : small) ch = (char)toupper((unsigned char)ch);
-      for (char& ch : big) ch = (char)toupper((unsigned char)ch);
+      small = vk_ov_tr(small.c_str()); big = vk_ov_tr(big.c_str());
+      for (char& ch : small) if (ch > 0) ch = (char)toupper((unsigned char)ch);
+      for (char& ch : big) if (ch > 0) ch = (char)toupper((unsigned char)ch);
       txt_spaced(dl, f_semi(), 12, ImVec2(cx, y), C_MUTED, small.c_str(), 3);
       txt_cond(dl, 38, ImVec2(cx, y + S(15)), C_TEXT, big.c_str()); }
     y += S(15 + 2 + 40 + 10);

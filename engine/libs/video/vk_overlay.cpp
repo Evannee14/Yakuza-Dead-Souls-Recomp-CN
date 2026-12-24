@@ -30,6 +30,7 @@
 #include "../../include/ps3emu/ps3_game_mods.h" /* [mods] the Mods page: runtime/ppu/ppu_fs_mods.h */
 #include "mod_preview.h"                        /* [modsui] a mod's preview picture, decoded and shrunk */
 #include "vk_postfx.h"
+#include "vk_overlay_i18n.h"
 #include "vk_overlay_theme.h"   /* the inFAMOUS look: Hero (blue) / Infamous (red) */
 #include "../../include/ps3emu/ps3_pad_icons.h"
 #include "../../runtime/spu/spu_patch.h"   /* [trim] the SPU instruction alternatives (Mesh trimming) */
@@ -604,7 +605,7 @@ enum { SC_MAX = 8 };
 static struct { VkImage img; VkImageView view; VkFramebuffer fb; VkExtent2D ext; } s_fb[SC_MAX];
 
 /* Notices (any thread). */
-struct Notice { char text[160]; double until; };
+struct Notice { char text[400]; double until; };
 static Notice s_notice[3];
 static std::mutex s_notice_lock;
 static volatile double s_notice_until;
@@ -1172,35 +1173,6 @@ static bool imgui_setup(void)
     if (!s_open) io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;   /* the cursor is the game's */
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     ImFont* font = NULL;
-    /* CJK fallback merged into each face: the system dialogs of a translated game (the Chinese edition's text patch
-       writes UTF-8 Chinese there). ImGui 1.92 loads glyphs on demand, so it costs nothing until one is drawn. */
-    auto merge_cjk = [&io](bool bold) {
-#ifdef _WIN32
-        char win[MAX_PATH] = "C:\\Windows";
-        GetWindowsDirectoryA(win, sizeof win);
-        static const char* const reg[] = { "msyh.ttc", "simsun.ttc" };
-        static const char* const bld[] = { "msyhbd.ttc", "msyh.ttc", "simsun.ttc" };
-        const char* const* list = bold ? bld : reg;
-        int n = bold ? 3 : 2;
-        for (int i = 0; i < n; i++) {
-            char p[MAX_PATH + 32];
-            snprintf(p, sizeof p, "%s\\Fonts\\%s", win, list[i]);
-            ImFontConfig cfg;
-            cfg.MergeMode = true;
-            if (file_exists(p) && io.Fonts->AddFontFromFileTTF(p, 17.0f, &cfg)) break;
-        }
-#else
-        static const char* const cjk[] = { "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-                                           "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-                                           "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc" };
-        (void)bold;
-        for (const char* f : cjk) {
-            ImFontConfig cfg;
-            cfg.MergeMode = true;
-            if (file_exists(f) && io.Fonts->AddFontFromFileTTF(f, 17.0f, &cfg)) break;
-        }
-#endif
-    };
 #ifdef _WIN32
     { char win[MAX_PATH] = "C:\\Windows";
       GetWindowsDirectoryA(win, sizeof win);
@@ -1216,7 +1188,7 @@ static bool imgui_setup(void)
       for (const char* f : fonts) if (file_exists(f) && (font = io.Fonts->AddFontFromFileTTF(f, 17.0f)) != NULL) break; }
 #endif
     if (!font) io.Fonts->AddFontDefaultVector();
-    merge_cjk(false);
+    vk_ov_add_cjk(17.0f, false);   /* Chinese menus, the game's Chinese saves and the system dialogs */
     /* the bold face for headings, titles and tabs (vk_overlay_theme): the PC's own, never a game asset */
     { ImFont* bold = NULL;
 #ifdef _WIN32
@@ -1233,7 +1205,7 @@ static bool imgui_setup(void)
                                            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf" };
       for (const char* f : bolds) if (file_exists(f) && (bold = io.Fonts->AddFontFromFileTTF(f, 17.0f)) != NULL) break;
 #endif
-      if (bold) merge_cjk(true);
+      if (bold) vk_ov_add_cjk(17.0f, true);
       vk_ov_theme_set_bold(bold); }
     /* [menu-e] the semibold face for the menu's values and chips (Segoe UI Semibold; else the bold one) */
     { ImFont* semi = NULL;
@@ -1244,7 +1216,7 @@ static bool imgui_setup(void)
       snprintf(p, sizeof p, "%s\\Fonts\\seguisb.ttf", win);
       if (file_exists(p)) semi = io.Fonts->AddFontFromFileTTF(p, 17.0f);
 #endif
-      if (semi) merge_cjk(true);
+      if (semi) vk_ov_add_cjk(17.0f, true);
       s_font_semi_load = semi; }
 
     ImGuiStyle& st = ImGui::GetStyle();
@@ -1391,7 +1363,7 @@ static void hint(const char* text)
 {
     ImGui::PushStyleColor(ImGuiCol_Text, kGrey);
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(text);
+    ImGui::TextUnformatted(vk_ov_tr(text));
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
 }
@@ -1609,7 +1581,7 @@ static void pads_refresh(double now)
 static void stats_lines(bool compact)
 {
     const Stats& st = s_stats;
-    if (!st.valid) { ImGui::TextUnformatted("measuring..."); return; }
+    if (!st.valid) { ImGui::TextUnformatted(vk_ov_tr("measuring...")); return; }
     const double target = fps_target();
     const ImVec4 col = st.fps >= target * 0.95 ? ImVec4(0.45f, 0.90f, 0.45f, 1.0f)
                      : st.fps >= target * 0.75 ? ImVec4(0.95f, 0.85f, 0.30f, 1.0f)
@@ -1619,8 +1591,8 @@ static void stats_lines(bool compact)
     ImGui::PopFont();
     ImGui::SameLine();
     ImGui::BeginGroup();
-    ImGui::TextUnformatted("FPS");
-    ImGui::Text("%.1f ms", st.avg_ms);
+    ImGui::TextUnformatted(vk_ov_tr("FPS"));
+    ImGui::TextUnformatted(vk_ov_trf("%.1f ms", st.avg_ms));
     ImGui::EndGroup();
     if (s_hud_graph || !compact) {
         float buf[FT_N]; const int n = s_ft_count < FT_N ? s_ft_count : FT_N;
@@ -1633,17 +1605,17 @@ static void stats_lines(bool compact)
         const float y = b.y - (float)(1000.0 / target) / top * (b.y - a.y);
         ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, y), ImVec2(b.x, y), IM_COL32(255, 255, 255, 60), 1.0f);
     }
-    if (st.low1_fps > 0) ImGui::Text("1%% low %.0f   max %.1f ms", st.low1_fps, st.max_ms);
-    else ImGui::Text("max %.1f ms", st.max_ms);
+    if (st.low1_fps > 0) ImGui::TextUnformatted(vk_ov_trf("1%% low %.0f   max %.1f ms", st.low1_fps, st.max_ms));
+    else ImGui::TextUnformatted(vk_ov_trf("max %.1f ms", st.max_ms));
     if (s_hud_cpu || !compact) {
         CpuSample cs;
         { std::lock_guard<std::mutex> g(s_cpu_lock); cs = s_cpu; }
         if (cs.valid) {
 #ifdef _WIN32
-            ImGui::Text("CPU %.0f%%  RSX %.0f%%  top %.0f%%", cs.proc_pct, cs.rsx_pct, cs.top_pct);
-            if (!compact) ImGui::Text("%.1f of %d logical cores in use, %d thread(s) at 80%% or more", cs.cores, cs.ncpu, cs.busy);
+            ImGui::TextUnformatted(vk_ov_trf("CPU %.0f%%  RSX %.0f%%  top %.0f%%", cs.proc_pct, cs.rsx_pct, cs.top_pct));
+            if (!compact) ImGui::TextUnformatted(vk_ov_trf("%.1f of %d logical cores in use, %d thread(s) at 80%% or more", cs.cores, cs.ncpu, cs.busy));
 #else
-            ImGui::Text("CPU %.1f cores", cs.cores);
+            ImGui::TextUnformatted(vk_ov_trf("CPU %.1f cores", cs.cores));
 #endif
         }
     }
@@ -1841,17 +1813,17 @@ static void restart_confirm(void)
     if (s_restart_ask != 2) return;
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Restart the game?###restartask", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+    if (!ImGui::BeginPopupModal(vk_ov_tr("Restart the game?###restartask"), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
                                                                   ImGuiWindowFlags_NoSavedSettings)) {
         s_restart_ask = 0; s_restart_cancel = false; return;
     }
-    ImGui::TextUnformatted("The game closes and starts again with the mods as you set them.");
-    ImGui::TextUnformatted("It comes back at the title screen: choose Continue there to go on from your last save.");
-    ImGui::TextUnformatted("Progress since that save is lost.");
+    ImGui::TextUnformatted(vk_ov_tr("The game closes and starts again with the mods as you set them."));
+    ImGui::TextUnformatted(vk_ov_tr("It comes back at the title screen: choose Continue there to go on from your last save."));
+    ImGui::TextUnformatted(vk_ov_tr("Progress since that save is lost."));
     ImGui::Spacing();
-    const bool go = ImGui::Button("Restart");
+    const bool go = ImGui::Button(vk_ov_tr("Restart"));
     ImGui::SameLine();
-    const bool cancel = ImGui::Button("Cancel");
+    const bool cancel = ImGui::Button(vk_ov_tr("Cancel"));
     ImGui::SetItemDefaultFocus();   /* Cancel: a stray Cross does not restart */
     if (cancel || s_restart_cancel) { s_restart_ask = 0; s_restart_cancel = false; ImGui::CloseCurrentPopup(); }
     else if (go) {
@@ -1868,15 +1840,15 @@ static void quit_confirm(void)
     if (s_quit_ask != 2) return;
     const ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Quit the game?###quitask", NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+    if (!ImGui::BeginPopupModal(vk_ov_tr("Quit the game?###quitask"), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
                                                                ImGuiWindowFlags_NoSavedSettings)) {
         s_quit_ask = 0; s_quit_cancel = false; return;
     }
-    ImGui::TextUnformatted("Progress since the last autosave will be lost.");
+    ImGui::TextUnformatted(vk_ov_tr("Progress since the last autosave will be lost."));
     ImGui::Spacing();
-    const bool quit = ImGui::Button("Quit");
+    const bool quit = ImGui::Button(vk_ov_tr("Quit"));
     ImGui::SameLine();
-    const bool cancel = ImGui::Button("Cancel");
+    const bool cancel = ImGui::Button(vk_ov_tr("Cancel"));
     ImGui::SetItemDefaultFocus();   /* Cancel: a stray Cross does not quit */
     if (cancel || s_quit_cancel) {
         s_quit_ask = 0; s_quit_cancel = false;
@@ -1943,7 +1915,7 @@ static void draw_notices(double now)
         if (ImGui::Begin(id, NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                    ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing)) {
-            ImGui::TextUnformatted(n[i].text);
+            ImGui::TextUnformatted(vk_ov_wrap(ImGui::GetFont(), ImGui::GetFontSize(), vk_ov_tr(n[i].text), io.DisplaySize.x * 0.6f).c_str());
             y -= ImGui::GetWindowHeight() + S(6.0f);
         }
         ImGui::End();
@@ -2167,6 +2139,7 @@ extern "C" int vk_overlay_draw(VkCommandBuffer cmd, uint32_t index, VkImage imag
     if (s_open) { io.BackendFlags |= ImGuiBackendFlags_HasGamepad; feed_pad(io); }
 
     ImGui::NewFrame();
+    vk_ov_tr_frame();
     pics_tick();                     /* [modsui] the mods' pictures: made, or freed off the Mods page */
     if (s_open) draw_menu(now);
     else if (s_hud) draw_hud();

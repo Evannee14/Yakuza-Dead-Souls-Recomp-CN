@@ -17,6 +17,15 @@
 #endif
 
 #define ABOUT_PROJECT_URL "https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp"
+/* (Chinese edition) the launcher names the fork's page in PS3_PORT_URL (launcher layout.rs); https only */
+static const char* about_project_url(void)
+{
+    static const char* u = [] {
+        const char* e = getenv("PS3_PORT_URL");
+        return (e && !strncmp(e, "https://", 8) && strlen(e) < 200) ? e : ABOUT_PROJECT_URL;
+    }();
+    return u;
+}
 
 static std::mutex s_about_lock;
 static AboutFile  s_about;               /* the list as last read (under s_about_lock) */

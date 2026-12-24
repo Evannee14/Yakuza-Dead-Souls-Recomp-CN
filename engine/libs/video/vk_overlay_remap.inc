@@ -269,25 +269,25 @@ static void remap_capture_popup(PadInputMap& m, const int slots[2], double now)
 {
     if (s_rm.open_cap) { ImGui::OpenPopup("###rmcap"); s_rm.open_cap = false; }
     remap_center_next();
-    if (!ImGui::BeginPopupModal("Change a binding###rmcap", NULL, kRemapModal)) return;
+    if (!ImGui::BeginPopupModal(vk_ov_tr("Change a binding###rmcap"), NULL, kRemapModal)) return;
     if (s_rm.state != RM_CAPTURE) { ImGui::CloseCurrentPopup(); ImGui::EndPopup(); return; }
     const PrmRow* r = prm_row_of(s_rm.ctl);
     const bool pad = s_rm.slot == RM_SLOT_PAD;
-    ImGui::Text("%s  -  %s", r->name, r->does);
+    ImGui::TextUnformatted(vk_ov_trf("%s  -  %s", r->name, r->does));
     ImGui::Spacing();
-    ImGui::TextUnformatted(pad ? "Press a button on the controller." : "Press a key or a mouse button (or turn the wheel).");
+    ImGui::TextUnformatted(vk_ov_tr(pad ? "Press a button on the controller." : "Press a key or a mouse button (or turn the wheel)."));
     hint(pad ? "Esc cancels." : "Esc cancels (Circle on a controller too).");
-    if (pad && !s_n_pads) ImGui::TextColored(kOrange, "No controller is connected.");
-    if (s_rm.why) ImGui::TextColored(kOrange, "%s", s_rm.why);
+    if (pad && !s_n_pads) ImGui::TextColored(kOrange, "%s", vk_ov_tr("No controller is connected."));
+    if (s_rm.why) ImGui::TextColored(kOrange, "%s", vk_ov_tr(s_rm.why));
     { const int left = (int)(10.99 - (now - s_rm.t0));
       ImGui::PushStyleColor(ImGuiCol_Text, kGrey);
-      ImGui::Text("Closes by itself in %d s.", left > 0 ? left : 0);
+      ImGui::TextUnformatted(vk_ov_trf("Closes by itself in %d s.", left > 0 ? left : 0));
       ImGui::PopStyleColor(); }
     ImGui::Spacing();
-    const bool clear = ImGui::Button("Clear");
+    const bool clear = ImGui::Button(vk_ov_tr("Clear"));
     s_rm.btn_min[0] = ImGui::GetItemRectMin(); s_rm.btn_max[0] = ImGui::GetItemRectMax();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) s_rm.cancel = true;
+    if (ImGui::Button(vk_ov_tr("Cancel"))) s_rm.cancel = true;
     s_rm.btn_min[1] = ImGui::GetItemRectMin(); s_rm.btn_max[1] = ImGui::GetItemRectMax();
 
     /* a controller press: bits newly down in every pad's raw inputs */
@@ -361,14 +361,14 @@ static void remap_swap_popup(PadInputMap& m)
 {
     if (s_rm.open_swap) { ImGui::OpenPopup("###rmswap"); s_rm.open_swap = false; }
     remap_center_next();
-    if (!ImGui::BeginPopupModal("Already in use###rmswap", NULL, kRemapModal)) return;
+    if (!ImGui::BeginPopupModal(vk_ov_tr("Already in use###rmswap"), NULL, kRemapModal)) return;
     if (s_rm.state != RM_CONFLICT) { ImGui::CloseCurrentPopup(); ImGui::EndPopup(); return; }
     const int ctl = s_rm.ctl;
     const PrmInput in = s_rm.pend;
     char a[24], b[24], who[200];
     const char* nm = prm_input_name(in, a, sizeof a);
     remap_names(s_rm.owners, who, sizeof who);
-    ImGui::Text("%s is already used by %s.", nm, who);
+    ImGui::TextUnformatted(vk_ov_trf("%s is already used by %s.", nm, who));
     /* what Swap gives the other control: the key in the cell being changed, or
      * the mouse / controller input this control had */
     const int first = prm_first(s_rm.owners);
@@ -377,13 +377,13 @@ static void remap_swap_popup(PadInputMap& m)
     else if (in.kind == PRM_MOUSE && (m.mouse[ctl] & ~in.code)) remap_bits_label(m.mouse[ctl] & ~in.code, PRM_MOUSE, gives, sizeof gives);
     else if (in.kind == PRM_PAD && (m.pad[ctl] & ~(1u << in.code))) remap_bits_label(m.pad[ctl] & ~(1u << in.code), PRM_PAD, gives, sizeof gives);
     const PrmRow* fr = prm_row_of(first);
-    if (gives[0]) ImGui::Text("Swap: %s gets %s instead.", fr->name, gives);
-    else ImGui::Text("Swap: %s goes to %s, and %s is left without it.", nm, prm_row_of(ctl)->name, fr->name);
+    if (gives[0]) ImGui::TextUnformatted(vk_ov_trf("Swap: %s gets %s instead.", fr->name, gives));
+    else ImGui::TextUnformatted(vk_ov_trf("Swap: %s goes to %s, and %s is left without it.", nm, prm_row_of(ctl)->name, fr->name));
     if (s_rm.owners & ~(1u << first)) hint("(The other controls just lose it.)");
     ImGui::Spacing();
-    const bool swap = ImGui::Button("Swap");
+    const bool swap = ImGui::Button(vk_ov_tr("Swap"));
     ImGui::SameLine();
-    const bool cancel = ImGui::Button("Cancel");
+    const bool cancel = ImGui::Button(vk_ov_tr("Cancel"));
     ImGui::SetItemDefaultFocus();                /* a stray Cross does not swap */
     if (swap) remap_apply(m, ctl, in, s_rm.pend_kslot, s_rm.pend_old);
     if (swap || cancel || s_rm.modal_cancel) { s_rm.state = RM_IDLE; s_rm.modal_cancel = false; ImGui::CloseCurrentPopup(); }
@@ -394,14 +394,14 @@ static void remap_reset_popup(PadInputMap& m)
 {
     if (s_rm.open_reset) { ImGui::OpenPopup("###rmreset"); s_rm.open_reset = false; }
     remap_center_next();
-    if (!ImGui::BeginPopupModal("Reset the controls?###rmreset", NULL, kRemapModal)) return;
+    if (!ImGui::BeginPopupModal(vk_ov_tr("Reset the controls?###rmreset"), NULL, kRemapModal)) return;
     if (s_rm.state != RM_RESET) { ImGui::CloseCurrentPopup(); ImGui::EndPopup(); return; }
-    ImGui::TextUnformatted("Every key, mouse button and controller button back to the defaults?");
+    ImGui::TextUnformatted(vk_ov_tr("Every key, mouse button and controller button back to the defaults?"));
     hint("input.toml keeps its comments and its other settings (mouse, sticks).");
     ImGui::Spacing();
-    const bool reset = ImGui::Button("Reset");
+    const bool reset = ImGui::Button(vk_ov_tr("Reset"));
     ImGui::SameLine();
-    const bool cancel = ImGui::Button("Cancel");
+    const bool cancel = ImGui::Button(vk_ov_tr("Cancel"));
     ImGui::SetItemDefaultFocus();
     if (reset) { prm_reset(&m); remap_order_reset(); remap_commit(m, "Bindings reset to the defaults"); }
     if (reset || cancel || s_rm.modal_cancel) { s_rm.state = RM_IDLE; s_rm.modal_cancel = false; ImGui::CloseCurrentPopup(); }
