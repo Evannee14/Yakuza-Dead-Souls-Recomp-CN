@@ -15,6 +15,7 @@ mod lang;
 mod verify;
 mod shaders;
 mod oldcopy;
+mod chinese;
 
 use art::*;
 use config::{Choice, Settings};
