@@ -177,6 +177,42 @@ def cn_side(jp, cn, lo):
                     c = cn.cstr(nw)
                     if c:
                         out[w] = (c, "pointer")
+    # swapped at run time: the CN patch turned the first instruction of a draw function into a branch to a cave
+    # that walks a list of {original, replacement, next} nodes and, when the string argument (r4) equals an
+    # original by content, draws the replacement. The JP strings stay as they were, so match them by content.
+    for a, t in jstr:
+        if a not in out:
+            r = swaps(cn).get(t)
+            if r:
+                out[a] = (r, "swap")
+    return out
+
+
+_swaps = {}
+
+
+def swaps(cn):
+    """{original bytes: replacement bytes} from the CN EBOOT's string-swap cave, {} when there is none"""
+    if id(cn) in _swaps:
+        return _swaps[id(cn)]
+    out = {}
+    for va, off, fs, fl in cn.segs:
+        if not fl & 1:  # code segments only
+            continue
+        for o in range(off, off + fs - 12, 4):
+            # lis r6,hi / ori r6,r6,lo / cmpwi r6,0: the cave loading its list head
+            w1, w2, w3 = struct.unpack_from(">III", cn.b, o)
+            if w1 >> 16 == 0x3CC0 and w2 >> 16 == 0x60C6 and w3 == 0x2C060000:
+                node = (w1 & 0xFFFF) << 16 | (w2 & 0xFFFF)
+                seen = set()
+                while node and node not in seen and cn.off(node) is not None:
+                    seen.add(node)
+                    no = cn.off(node)
+                    orig, repl, node = struct.unpack_from(">III", cn.b, no)
+                    a, b = cn.cstr(orig), cn.cstr(repl)
+                    if a and b:
+                        out[a] = b
+    _swaps[id(cn)] = out
     return out
 
 
