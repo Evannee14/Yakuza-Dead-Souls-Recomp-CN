@@ -256,7 +256,7 @@ impl Layout {
             // the in-game menu's About / Update / Display pages (engine vk_overlay_menu.inc)
             ("PS3_PORT_NAME", "Yakuza: Dead Souls PC port".into()),
             ("PS3_PORT_BY", "by IvanBarbosaFilho".into()),
-            ("PS3_PORT_URL", "https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp".into()),
+            ("PS3_PORT_URL", "https://github.com/Evannee14/Yakuza-Dead-Souls-Recomp-CN".into()),
             ("PS3_PORT_VERSION", format!("v{}", env!("CARGO_PKG_VERSION"))),
             ("PS3_UPDATE_BY", "launcher".into()),
             ("PS3RECOMP_VK_SHADER_SEED", p(&self.modules.join("shader_seed"))),

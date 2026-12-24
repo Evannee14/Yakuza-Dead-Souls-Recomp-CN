@@ -17,15 +17,16 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const API: &str = "https://api.github.com/repos/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp/releases/latest";
-pub const RELEASES: &str = "https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp/releases";
+// the Chinese edition's fork (upstream: IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
+const API: &str = "https://api.github.com/repos/Evannee14/Yakuza-Dead-Souls-Recomp-CN/releases/latest";
+pub const RELEASES: &str = "https://github.com/Evannee14/Yakuza-Dead-Souls-Recomp-CN/releases";
 
 /// The release file of this system and edition: the Japanese edition (it has the Japanese
 /// original's files, lang.rs) updates to the Japanese edition, the normal one to the normal one.
 pub fn asset(japanese: bool) -> &'static str {
     match (cfg!(windows), japanese) {
-        (true, false) => "DeadSouls-Windows.zip",
-        (true, true) => "DeadSouls-Windows.zip",
+        (true, false) => "DeadSouls-Windows-Chinese.zip",
+        (true, true) => "DeadSouls-Windows-Chinese.zip",
         (false, false) => "DeadSouls-x86_64.AppImage",
         (false, true) => "DeadSouls-x86_64.AppImage",
     }

@@ -2,210 +2,131 @@
   <img src="packaging/linux/deadsouls.png" width="160" alt="Dead Souls Recomp logo">
 </p>
 
-<h1 align="center">Yakuza Dead Souls Recomp</h1>
+<h1 align="center">如龙 OF THE END PC 移植版 · 中英双语<br>Yakuza: Dead Souls Recomp · Chinese / English</h1>
 
-**Yakuza: Dead Souls (PS3, 2012), recompiled into a real PC program for Linux and Windows.**<br>
-No emulator while you play.
+《如龙 OF THE END》（美版名 *Yakuza: Dead Souls*，PS3，日版 2011 年 · 美版 2012 年）重编译为原生 PC 程序，游戏时无需模拟器，支持 **中文、英文**。
 
-[![Latest release](https://img.shields.io/github/v/release/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp?label=latest&color=b0221e)](../../releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?logo=linux&logoColor=black)](#linux)
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#windows)
-[![Renderer: Vulkan](https://img.shields.io/badge/renderer-Vulkan-AC162C?logo=vulkan&logoColor=white)](#how-it-works)
-[![60 FPS](https://img.shields.io/badge/frame%20rate-60%20FPS-6250d6)](#what-you-get)
+*Yakuza: Dead Souls (Ryu ga Gotoku OF THE END, PS3, 2011 in Japan, 2012 in the US), recompiled into a native PC program, no emulator while
+you play, in **Chinese or English**.*
 
-> **Beta.** The game boots and plays through on Linux, but only a few people on a few PCs have played it. Please
-> [report](../../issues) what you find.
+本项目是 [IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
+的分支，在原项目基础上加入中文支持。原项目的完整说明（构建方法、技术细节等）见 [README_UPSTREAM.md](README_UPSTREAM.md)
+或原项目页面。
 
-## What this is
+*A fork of [IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
+that adds Chinese. For the full documentation (building, how it works), see [README_UPSTREAM.md](README_UPSTREAM.md)
+or the upstream page.*
 
-Yakuza: Dead Souls never got a PC version. This port takes the game's PS3 code (the PowerPC main program and its
-SPU programs), translates it into C/C++ and compiles it for the PC. The game then runs directly on your CPU, with
-its graphics drawn through Vulkan, at 1080p and up, at 60 FPS.
+> **本程序不含游戏本体。** 需要你自己的游戏光盘镜像。
+>
+> ***No game data is included.** You need your own copy of the game.*
 
-> **You need your own copy of the game.** The release contains the port: the engine, the launcher, the game's
-> recompiled code, and two things taken from the game's program that the recompiled code needs to run: its main
-> executable (`EBOOT_60.elf` with the 60 FPS patch applied, and `EBOOT.elf` as shipped for 30 FPS mode; the
-> recompiled code reads its data from them) and the
-> game's shaders already translated to Vulkan (`shader_seed`, so the game does not stutter compiling them). It
-> contains **no game data**: models, textures, sound, video and text all come from your own disc, and the port
-> does not run without it.
+## 中文版是怎样做的 · How the Chinese edition works
 
-## Install
+中文内容来自 **美希命** 为日版（BLJM60316）制作的汉化补丁。本移植版是用美版光盘重编译的，所以启动器会在安装时，用你的美版游戏和汉化补丁
+在游戏旁边生成中文文件：剧情、字幕、图片取自汉化补丁，菜单等美版程序内的文字按美希命的译法翻译（美版独有的内容由本项目补译）。
+标题画面、读取画面和开机画面使用日版的“龍が如く OF THE END”标志。游戏文件本身不会被修改。
 
-1. Download the release for your system from the [latest release](../../releases/latest):
-   - **Linux:** `DeadSouls-x86_64.AppImage`
-   - **Windows:** `DeadSouls-Windows.zip`, unpacked into a folder on a local drive, for example
-     `C:\Games\DeadSouls` (not *Program Files*).
-2. Start it (`DeadSouls-x86_64.AppImage`, or `Dead Souls Launcher.exe` on Windows). The first time, it opens on
-   the **Install** tab.
-3. Pick **your game**: the **decrypted** disc image (`.iso`) of the **USA** release, **BLUS-30826 v1.00** (see
-   [Which copy of the game](#which-copy-of-the-game)), or its extracted folder that holds `PS3_GAME`. Press
-   **Install**.
-4. Press **Play**.
+*The Chinese comes from **美希命**'s translation patch for the Japanese release (BLJM60316). This port is
+recompiled from the US disc, so at install the launcher builds the Chinese files beside the game from your US
+game and the patch: story text, subtitles and art from the patch; the menus and other text inside the US program
+translated in 美希命's terms (what only the US release has, translated by this project). The title, loading and
+boot screens show the Japanese logo. Your game files are not changed.*
 
-The install copies the game into the port's own folder and checks every file against the disc the port was
-recompiled from. It needs about 22 GB of free space and takes a few minutes. Your disc image is only read, never
-changed.
+## 需要准备 · What you need
 
-## What you need
+- 美版 PS3 光盘 **BLUS30826**（v1.00）的**解密**镜像（`.iso`）或解压后的文件夹（其他版本无法使用，详见 [README_UPSTREAM.md](README_UPSTREAM.md#which-copy-of-the-game)）<br>
+  *The US PS3 disc **BLUS30826** (v1.00), as a **decrypted** `.iso` or its extracted folder (no other version works;
+  see [README_UPSTREAM.md](README_UPSTREAM.md#which-copy-of-the-game)).*
+- 中文：**美希命汉化及更新补丁 v1**（日版 BLJM60316 的更新 PKG），请从汉化作者的发布渠道获取<br>
+  *Chinese: **美希命's translation and update patch v1** (an update PKG for the Japanese BLJM60316), from the
+  translator's own release.*
+- Windows 10/11 64 位，支持 AVX2 的 CPU（Intel 四代 / AMD Ryzen 及以上），支持 Vulkan 的显卡，16 GB 内存，约 27 GB 硬盘空间<br>
+  *Windows 10/11 64-bit, a CPU with AVX2 (Intel 4th gen / AMD Ryzen or newer), a Vulkan graphics card, 16 GB RAM,
+  about 27 GB free disk space.*
 
-- **Your copy of the game:** see [Which copy of the game](#which-copy-of-the-game) below. Only one version works.
-- **A PC with:** 64-bit Linux or Windows 10/11, a CPU with AVX2 (Intel 4th gen / AMD Ryzen or newer), a
-  graphics card with Vulkan, 16 GB RAM, about 25 GB of free disk space.
+## 安装 · Install
 
-## Which copy of the game
+1. 从 [最新发布](../../releases/latest) 下载 `DeadSouls-Windows-Chinese.zip`，解压到本地硬盘的文件夹，例如 `D:\Games\DeadSouls`（不要放在 *Program Files*）。<br>
+   *Download `DeadSouls-Windows-Chinese.zip` from the [latest release](../../releases/latest) and unpack it to a
+   folder on a local drive (not Program Files).*
+2. 运行 `Dead Souls Launcher.exe`，在“安装”页选择游戏（`.iso` 或文件夹），点“安装”。约需几分钟，安装后会逐一校验游戏文件。<br>
+   *Start `Dead Souls Launcher.exe`, pick your game (`.iso` or folder) on the **Install** tab and press **Install**.
+   It takes a few minutes and checks every game file afterwards.*
+3. 在“主页 → 语言”选“中文”，选择汉化补丁（PKG），点“安装中文”。约需一两分钟，生成约 1.1 GB 的中文文件。<br>
+   *On **Home → Language**, choose 中文, point to the translation patch (PKG) and press **Install Chinese**. It
+   takes a minute or two and builds about 1.1 GB of Chinese files.*
+4. 点“开始游戏”。<br>
+   *Press **Play**.*
 
-The port is recompiled from one exact release of the game, and **only that release works**:
+程序未经代码签名，Windows 首次运行可能会提示：点“更多信息 → 仍要运行”。
 
-| | |
+*The programs are not code-signed: if SmartScreen warns, choose More info → Run anyway.*
+
+## 切换语言 · Languages
+
+游戏语言在启动器“主页 → 语言”中切换（中文 / 英文），下次启动游戏时生效，存档在两种语言下通用。中文文件只需生成一次，放在游戏旁边，
+不会修改游戏文件；重新安装游戏后需再生成一次。启动器界面的语言用右下角的“中文 / English”按钮切换。
+
+*Switch the game's language (Chinese / English) on the launcher's Home page; it takes effect the next time the
+game starts, and saves work in both languages. The Chinese files are built once, beside the game, without changing
+the game's files; build them again after reinstalling the game. The launcher's own language is the
+"中文 / English" button at the bottom right.*
+
+## 更新 · Updates
+
+启动器启动时会检查本项目的新版本，询问后再更新。游戏、存档、设置、按键、模组和中文文件都会保留。
+
+*The launcher checks this fork for new releases at start and asks before updating. Your game, saves, settings,
+controls, mods and Chinese files are kept.*
+
+## 按键 · Keys
+
+| 按键 Key | 功能 Action |
 |---|---|
-| **Game** | Yakuza: Dead Souls |
-| **Region** | **USA** (North America), English |
-| **Platform** | PlayStation 3, Blu-ray disc |
-| **Serial** | **BLUS-30826** (`BLUS30826` inside the disc) |
-| **Version** | **1.00** (`APP_VER 01.00` in the disc's `PARAM.SFO`) |
-| **Image** | a **decrypted** disc image (`.iso`), or the disc's extracted folder (the one that holds `PS3_GAME`) |
+| **F1** | 帧数显示 · fps counter |
+| **F2** | 移植版设置菜单 · the port's settings menu |
+| **F3** | 对比 PS3 原版画面 · compare with the original PS3 look |
+| **Alt+Enter** | 全屏 · fullscreen |
 
-**Not supported:** the European release, the Japanese release (*Ryū ga Gotoku OF THE END*) and the digital (PSN)
-version. Install the disc as it is: the port is made from version 1.00.
+存档位置：程序文件夹内的 `work/gamedata/dev_hdd0/home/00000001/savedata`，与 PS3 / RPCS3 存档格式相同（美版 BLUS30826 存档），可直接复制。
 
-**Decrypted, not encrypted:** a raw dump of the Blu-ray (for example a Redump-style `.iso` with its separate disc
-key) is **encrypted**, and the launcher cannot read the game's files from it. Decrypt it first (for example with
-PS3Dec and the disc's key), or use a disc image that is already decrypted (often named `.dec.iso`).
+*Saves are in `work/gamedata/dev_hdd0/home/00000001/savedata` in the port's folder, in the PS3's own format (US
+BLUS30826 saves; RPCS3 saves can be copied in).*
 
-**The image the port was tested with:**
+## 已知问题 · Known issues
 
-```
-Yakuza - Dead Souls (USA).iso
-size   21,724,135,424 bytes
-SHA-1  62e2f02c6675cc41da4979bfa104a14843e96cc3
-MD5    67cb7f713dca7a241853d9e77de8353c
-```
+- 目前仅支持 Windows。<br>
+  *Windows only for now.*
+- 游戏内设置菜单（F2）暂为英文。<br>
+  *The in-game settings menu (F2) is in English.*
+- 部分小游戏、教学目标、邮件等中文内容尚未在游戏中全部验证，如发现英文、乱码或错位，欢迎反馈。<br>
+  *Some Chinese text (minigames, tutorial goals, mail) has not all been seen in play yet: please report any
+  English, garbled or misplaced text.*
 
-Another decrypted image of the same disc may not match these hashes byte for byte, and that is fine: the launcher
-does not check the image's hash. It refuses a disc that is not BLUS30826, and after copying it checks the **5,366
-game files**, one by one, against the disc the port was made from. If any file is different or missing, the
-Install tab says which (the full list is in `work/logs/game_check.txt`). An encrypted image fails this check.
+遇到问题请 [提交 issue](../../issues)，并附上日志 `work/logs/last_run_err.txt`（启动器“日志”页可查看）。
 
-## What you get
+*Please [open an issue](../../issues) with the log `work/logs/last_run_err.txt` (shown on the launcher's Log tab).*
 
-- **60 FPS** for the whole game, at its original speed, with the [community frame-rate patch](#credits) built in.
-  Or **30 FPS**, as on the PS3, for lighter PCs (*Frame rate* in the launcher's settings, or the *Low* preset): it
-  uses less CPU (about a quarter less on the title screen).
-- **Fewer pedestrians for lighter PCs:** *Pedestrians* (Normal / Reduced / Minimal) in the launcher's Performance
-  page and in F2. Crowded streets cost about a CPU core less on Minimal. The default and the Standard and High
-  presets use Reduced, the Low preset Minimal. A change shows at the next area you enter.
-- **Smooth 60 FPS while the game loads:** models and enemies streaming in no longer drop the game to 30 FPS.
-- **Native 1080p and up:** internal resolution 720p / 1080p / 1440p / 4K, with SMAA or FXAA, MSAA, sharpening
-  and anisotropic filtering.
-- **Any controller, plug and play,** or keyboard and mouse. You can remap every button.
-- **An in-game settings menu,** a frame-rate counter and the original PS3 look on a key.
-- **Saves** in the port's folder, in the PS3's own format.
-- **Cheats and accessibility options** (F2 → Cheats), all off by default:
-  - combat: god mode, one-hit kills, a damage multiplier, infinite Heat, infinite ammo with no reloading,
-    infinite items;
-  - progress: lots of money, max level on the next kill, infinite ability points;
-  - accessibility: automatic QTEs, and holding a button instead of mashing it.
+## 鸣谢 · Credits
 
-  Money, EXP and ability points changed this way are real: the game writes them into your save the next time it
-  saves. Copy your saves first if you want to keep a clean game. A boss stops at 1 HP even with one-hit kills,
-  because that is how the game starts its finishing scene.
+- **中文汉化 · Chinese translation**：**美希命**（文本、字库、图片 · text, font and art）。经作者授权使用 · used with
+  the translator's permission.
+- **原移植项目 · The original port**：[IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
+  及其贡献者 · and its contributors.
+- **FlexBy**：60 FPS 补丁 · the 60 FPS patch.
+- [ps3recomp](https://github.com/sp00nznet/ps3recomp)、[inFAMOUS 2 PC port](https://github.com/SamiEnazi/infamous2-port)
+  及其他（完整名单见 [README_UPSTREAM.md](README_UPSTREAM.md#credits)）· and others (full list in README_UPSTREAM.md).
+- 启动器中文字体 · The launcher's Chinese font：[Noto Serif SC](https://github.com/notofonts/noto-cjk)（SIL OFL 1.1）。
 
-### Keys
+## 许可与声明 · License and legal
 
-| Key | Action |
-|---|---|
-| **F1** | fps counter |
-| **F2** | the port's settings menu |
-| **F3** | your picture vs the original PS3 look |
-| **Alt+Enter** | fullscreen |
+引擎代码采用 [MIT 许可](engine/LICENSE)，其余代码沿用原项目的条款；第三方库和字体的许可文件见 `launcher/assets/` 与 `packaging/licenses/`。
+本项目为粉丝作品，供拥有正版游戏的玩家使用，与 SEGA 及索尼无关。仓库中不含任何游戏数据、固件或密钥，中文文件在安装时用你自己的游戏和汉化补丁生成，请勿分享游戏文件。
+*Ryu ga Gotoku* / *Like a Dragon* / *Yakuza* 是 SEGA 的商标。
 
-The game itself uses the controller's buttons. On the keyboard you can remap them in the launcher's **Controls**
-tab or in F2 → Controls. The mouse cursor is hidden while you play and comes back with the F2 menu.
-
-## Linux
-
-`DeadSouls-x86_64.AppImage` runs on any recent 64-bit distribution: it carries its own libraries and uses your
-system's graphics driver. Make it executable (`chmod +x`) and start it.
-
-Your settings, the installed game, saves and logs are in `~/.local/share/deadsouls-port/`, the in-game menu's
-settings in `~/.config/deadsouls-port/`, and the shader cache in `~/.cache/ps3recomp/shader_cache/`.
-
-## Windows
-
-`Dead Souls Launcher.exe` and the `engine` folder next to it are the whole port. Nothing is installed into
-Windows and no Visual C++ runtime is needed. Settings (`deadsouls.ini`, `input.toml`), the installed game
-(`game\`), saves and logs (`work\`) live in the same folder: move or copy the folder and it still plays. Two
-things live outside it: the in-game menu's settings (`%APPDATA%\deadsouls-port`) and the shader cache
-(`%LOCALAPPDATA%\ps3recomp\shader_cache`). To uninstall, delete the folder and those two.
-
-The programs are not code-signed, so Windows SmartScreen may warn the first time: **More info → Run anyway**.
-
-## FAQ
-
-**Where are my saves?**
-`work/gamedata/dev_hdd0/home/00000001/savedata` inside the port's data folder (Linux:
-`~/.local/share/deadsouls-port/`, Windows: the port's folder). They are PS3 saves, so you can copy them in and out.
-
-**Can I use saves from RPCS3?**
-Yes: copy the `BLUS30826…` folders from RPCS3's `dev_hdd0/home/00000001/savedata` into the folder above.
-
-**The game looks or runs wrong, freezes, or closes.**
-Please [open an issue](../../issues) with your PC's CPU and graphics card, what you were doing, and the log
-`work/logs/last_run_err.txt` (the launcher's **Log** tab shows it and opens its folder).
-
-## How it works
-
-- [ps3recomp](https://github.com/sp00nznet/ps3recomp) translates the game's PPU (PowerPC) code, its SPU programs
-  and the PS3 firmware modules it needs into C/C++, which clang compiles into the game module
-  (`libInfamous2Game_60.so` / `KenzanGame_60.dll`).
-- The engine stands in for the PS3 system (files, threads, audio, input, saves, system dialogs) and draws the PS3
-  graphics chip's commands with Vulkan at any internal resolution. The game's busiest SPU jobs run as native
-  code, and its SPU job chain runs on the PC's own threads.
-- The launcher (Rust, egui) installs the game, keeps the settings and starts the engine.
-
-| Folder | What it is |
-|---|---|
-| [`engine/`](engine/) | The engine: the recompiler (`engine/tools/`) and the runtime (`engine/runtime/`, `engine/libs/`). It comes from [sp00nznet's ps3recomp](https://github.com/sp00nznet/ps3recomp) through the [inFAMOUS 2 port](https://github.com/SamiEnazi/infamous2-port)'s fork and the [Kenzan port](https://github.com/IvanBarbosaFilho/Yakuza-Kenzan-Recomp), with Dead Souls' changes. MIT, [`engine/LICENSE`](engine/LICENSE). |
-| `port/` | The engine's executable: the entry point, the game's configuration and its glue. |
-| `launcher/` | The launcher. |
-| `tools/` | The module builder and the release tools. |
-| `packaging/` | The Linux AppImage and the Windows folder (cross-built from Linux). |
-
-<details>
-<summary>Building from source</summary>
-
-The build needs your own decrypted `EBOOT.BIN` and the PS3 firmware modules, recompiled with the tools in
-`engine/tools/`. Neither the game's code nor the recompiled code is in this repository. On Linux:
-
-```
-bash packaging/linux/build_appimage.sh
-bash packaging/windows/build_windows.sh   # cross-builds the Windows folder (clang-cl + xwin)
-```
-</details>
-
-## Credits
-
-- **FlexBy**: the RPCS3 60 FPS patch for this game, which the port applies to the game's code before recompiling
-  it.
-- **[ps3recomp](https://github.com/sp00nznet/ps3recomp)** by Ned Heller / sp00nznet and its contributors: the
-  recompiler and runtime this port is built on (MIT).
-- **[inFAMOUS 2 native PC port](https://github.com/SamiEnazi/infamous2-port)** by SamiEnazi and its
-  contributors: the engine fork this port started from, with its Vulkan renderer, settings menu and Windows
-  support (MIT).
-- **[RPCS3](https://github.com/RPCS3/rpcs3)** and its team: the reference we compared the port against, and the
-  source of much of what is known about the PS3. **No RPCS3 code is included** (RPCS3 is GPL).
-- Third-party libraries, each under its own license: [SDL2](https://libsdl.org) (zlib),
-  [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) (Apache-2.0),
-  [glslang](https://github.com/KhronosGroup/glslang) (BSD-3 and others),
-  [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [SMAA](https://github.com/iryoku/smaa) (MIT),
-  [egui](https://github.com/emilk/egui) (MIT/Apache-2.0), [7-Zip](https://www.7-zip.org) (LGPL, shipped
-  unmodified for the install), and the Shippori Mincho and Noto Serif SC fonts (SIL OFL 1.1). Their license files are in
-  `engine/third_party/`, `launcher/assets/` and the release's `licenses/` folder.
-
-## Legal
-
-This is a fan project for people who own the game. It is not affiliated with or endorsed by SEGA or Sony
-Interactive Entertainment. *Yakuza* / *Ryu ga Gotoku* / *Like a Dragon* is a trademark of SEGA.
-
-This repository contains no game data, firmware or keys. Do not share the game's files or your installed copy.
+*The engine is under the [MIT License](engine/LICENSE); the rest of the code follows the upstream project's terms;
+third-party libraries and fonts carry their own licenses (`launcher/assets/`, `packaging/licenses/`). A fan project
+for people who own the game, not affiliated with or endorsed by SEGA or Sony. This repository contains no game
+data, firmware or keys; the Chinese files are built at install from your own game and the translation patch. Do
+not share the game's files. Ryu ga Gotoku / Like a Dragon / Yakuza is a trademark of SEGA.*
