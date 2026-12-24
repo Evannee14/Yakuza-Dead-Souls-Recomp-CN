@@ -166,6 +166,16 @@ impl Layout {
         let tr = crate::lang::translation_dir(&self.data);
         let tr_env = (lang == crate::lang::Lang::En && crate::lang::has_translation(&self.data))
             .then(|| tr.display().to_string());
+        // (Chinese edition) the Chinese layer and the menus' text patch (chinese.rs builds both)
+        let cn = crate::chinese::dir(&self.data);
+        let cn_env: Vec<(&str, String)> = if lang == crate::lang::Lang::Cn && crate::chinese::ready(&self.data) {
+            vec![
+                ("PS3_TRANSLATION_DIR", cn.display().to_string()),
+                ("PS3_TEXT_PATCH", cn.join(crate::chinese::TEXT_PATCH).display().to_string()),
+            ]
+        } else {
+            vec![]
+        };
         let Some(app) = &self.app else {
             let mut cmd = Command::new("bash");
             cmd.arg(self.data.join("run.sh")).current_dir(&self.data);
@@ -175,6 +185,9 @@ impl Layout {
             let _ = fs::create_dir_all(self.mods());
             cmd.env("PS3_LOOSE_MODS_DIR", self.mods());
             let _ = &tr_env;   // (Dead Souls) no translation layer: the game is in English
+            for (k, v) in &cn_env {
+                cmd.env(k, v);
+            }
             for (k, v) in env {
                 cmd.env(k, v);
             }
@@ -269,6 +282,9 @@ impl Layout {
         }
         if let Some(t) = &tr_env {
             cmd.env("PS3_TRANSLATION_DIR", t);
+        }
+        for (k, v) in &cn_env {
+            cmd.env(k, v);
         }
         for (k, v) in env {
             cmd.env(k, v);

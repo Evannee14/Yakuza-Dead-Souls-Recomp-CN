@@ -1013,6 +1013,26 @@ pub fn ready(data: &Path) -> bool {
     dir(data).join(DONE).is_file()
 }
 
+/// install() on a thread: the job's progress and log, as the other install steps
+pub fn install_job(lay: crate::layout::Layout, pkg: PathBuf, p: Shared) {
+    let r = install(&lay, &pkg, &p);
+    if let Ok(mut g) = p.lock() {
+        g.done = true;
+        match &r {
+            Ok(m) => {
+                g.frac = 1.0;
+                g.step = m.clone();
+                g.log.push(m.clone());
+            }
+            Err(e) => {
+                g.log.push(format!("ERROR: {e}"));
+                g.error = Some(e.clone());
+            }
+        }
+    }
+    crate::install::save_log(&lay.data, &p, None);
+}
+
 /// the install step: `pkg` = 美希命's Chinese update PKG
 pub fn install(lay: &crate::layout::Layout, pkg: &Path, p: &Shared) -> Result<String, String> {
     set_p(p, "Reading the Chinese patch…", 0.01);
