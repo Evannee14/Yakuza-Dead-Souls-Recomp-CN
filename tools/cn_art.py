@@ -22,15 +22,21 @@ sections may match one file; they apply in order); then
     glow   x0 y0 x1 y1  x0 y0 x1 y1       the blurred white copy the game draws behind a selected word: the US
                                           texture's first rectangle (where a piece was put already) is scaled
                                           into the second (shape not kept) and blurred
+    image  name  x0 y0 x1 y1             our own Chinese label (translation/cn/art/labels/<name>.png, drawn by
+                                          tools/cn_text/draw_labels.py at the rectangle's size) into the US
+                                          rectangle, which is cleared first
 Rectangles are x0 y0 x1 y1, x1/y1 exclusive, in pixels of the top mip level. # starts a comment.
+A `file:` glob may name a file inside an archive: `data/2d/cse.par/pjz_chase.par/2d_jm_chase.dds`
+(cn_merge.py applies it while it rebuilds the archive).
 
 Only the blocks a piece or a clear touches are decoded and encoded again (in the US texture's own format);
 all other bytes stay as they are. A texture with mip levels keeps them unchanged (the US ones have none).
 """
-import argparse, fnmatch, math, os, struct, sys
+import argparse, fnmatch, math, os, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = os.path.join(HERE, "..", "translation", "cn", "art", "pieces.txt")
+LABELS = os.path.join(HERE, "..", "translation", "cn", "art", "labels")
 
 
 # ---- DDS / DXT ------------------------------------------------------------------------------------
@@ -203,6 +209,56 @@ def glow(us, s, d):
             us.put(d[0] + x, d[1] + y, [255, 255, 255, min(255, int(a[y][x] * 1.6 + .5))])
 
 
+def read_png(path):
+    """8-bit RGBA or RGB PNG (non-interlaced) -> (w, h, rows of [r, g, b, a])"""
+    d = open(path, "rb").read()
+    if d[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path}: not a PNG")
+    o, idat, w = 8, b"", 0
+    while o < len(d):
+        n, t = struct.unpack_from(">I4s", d, o)
+        c = d[o + 8:o + 8 + n]
+        if t == b"IHDR":
+            w, h, depth, ctype, _, _, lace = struct.unpack(">IIBBBBB", c)
+            if depth != 8 or ctype not in (2, 6) or lace:
+                raise ValueError(f"{path}: only 8-bit RGB/RGBA, non-interlaced")
+            bpp = 4 if ctype == 6 else 3
+        elif t == b"IDAT":
+            idat += c
+        o += 12 + n
+    raw, stride, prev, rows, p = zlib.decompress(idat), w * bpp, bytearray(w * bpp), [], 0
+    for y in range(h):
+        f, line = raw[p], bytearray(raw[p + 1:p + 1 + stride])
+        p += 1 + stride
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            if f == 1:
+                line[i] = (line[i] + a) & 255
+            elif f == 2:
+                line[i] = (line[i] + b) & 255
+            elif f == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append([list(line[i:i + bpp]) + ([] if bpp == 4 else [255]) for i in range(0, stride, bpp)])
+        prev = line
+    return w, h, rows
+
+
+def image(us, name, d):
+    w, h, rows = read_png(os.path.join(LABELS, name + ".png"))
+    clear(us, d)
+    x0 = d[0] + (d[2] - d[0] - w) // 2
+    y0 = d[1] + (d[3] - d[1] - h) // 2
+    for j in range(h):
+        for i in range(w):
+            if rows[j][i][3] and 0 <= x0 + i < us.w and 0 <= y0 + j < us.h:
+                us.put(x0 + i, y0 + j, rows[j][i])
+
+
 def read_table(path):
     sections, cur = [], None
     for n, line in enumerate(open(path, encoding="utf-8"), 1):
@@ -215,6 +271,8 @@ def read_table(path):
             sections.append(cur)
         elif w[0] == "clear" and cur and len(w) == 5:
             cur[1].append(("clear", tuple(map(int, w[1:5])), None, None))
+        elif w[0] == "image" and cur and len(w) == 6:
+            cur[1].append(("image", w[1], tuple(map(int, w[2:6])), None))
         elif w[0] == "glow" and cur and len(w) == 9:
             cur[1].append(("glow", tuple(map(int, w[1:5])), tuple(map(int, w[5:9])), None))
         elif w[0] == "piece" and cur and len(w) in (9, 10):
@@ -232,18 +290,32 @@ def ops_for(rel, sections):
     return [op for pat, ops in sections if fnmatch.fnmatch(rel, pat.lower()) for op in ops]
 
 
+def has_under(prefix, sections):
+    """True when a section's glob names something inside `prefix` (an archive path)"""
+    parts = prefix.replace("\\", "/").lower().split("/")
+    for pat, _ in sections:
+        pp = pat.lower().split("/")
+        if len(pp) > len(parts) and all(fnmatch.fnmatch(a, b) for a, b in zip(parts, pp)):
+            return True
+    return False
+
+
 def build(rel, us_b, cn_b, table=TABLE):
-    """The US texture with the patch's pieces, or None if the table has nothing for this file."""
-    ops = ops_for(rel, read_table(table))
+    """The US texture with the patch's pieces and our labels, or None if the table has nothing for this file.
+    cn_b may be None when the file's lines only clear or place our own labels."""
+    ops = ops_for(rel, read_table(table) if isinstance(table, str) else table)
     if not ops:
         return None
-    us, cn = Dds(us_b), Dds(cn_b)
+    us = Dds(us_b)
+    cn = Dds(cn_b) if cn_b is not None else None
     us.dirty = set()
     for kind, a, b, how in ops:
         if kind == "clear":
             clear(us, a)
         elif kind == "glow":
             glow(us, a, b)
+        elif kind == "image":
+            image(us, a, b)
         else:
             piece(us, cn, a, b, how)
     us.flush()

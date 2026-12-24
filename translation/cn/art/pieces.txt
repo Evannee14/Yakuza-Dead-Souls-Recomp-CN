@@ -47,3 +47,21 @@ file: data/2d/tex_common/skillsoul_picture/*.dds
 piece    6 131 152 157     5  79 203 112        # 体力上限增加  Max Health Increased
 piece  190 220 337 247     5 119 198 152        # 获得技能之魂  Soul Points Received
 piece    6  83 165 112   189 215 369 251        # 技能之魂总数  Total Soul Points
+
+# ---- our own Chinese labels (labels.txt → labels/*.png) for English words the patch left Japanese ----
+# image <label> <US rectangle>: the rectangle is cleared and the label (drawn at its size) placed in it.
+file: data/2d/cse.par/pjz_btl_weapon.par/2d_jm_btl_weapon_reload.dds
+clear  40 4 216 62
+image  reload  49 12 207 54                       # Reloading → 装填中
+file: data/2d/cse.par/pjz_chase.par/2d_jm_chase.dds
+clear  37 2 128 39
+image  shoot  39 5 124 36                         # Shoot → 射击
+file: data/2d/cse.par/pjz_get_item.par/2d_cf_get_item_asc.dds
+clear  40 1 216 63
+image  got_item  46 5 209 60                      # GOT ITEM → 获得道具
+file: data/2d/cse.par/pjz_aim.par/2d_jm_aim03.dds
+clear  40 0 128 32
+image  zoom  45 0 128 32                          # Zoom → 缩放
+file: data/2d/cse.par/pjz_sub_result.par/2d_jm_sub_result.dds
+clear  140 0 240 72
+image  done  144 4 238 68                         # Done (stamp) → 完成

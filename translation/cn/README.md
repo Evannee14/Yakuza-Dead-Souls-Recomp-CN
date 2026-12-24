@@ -17,6 +17,9 @@ patch's font. The font table and the terms come from 美希命's work, used with
 | `font/cnfont.tsv` | Which character each cell of the Chinese font draws, as recognized by `tools/cn_text/fontmap.py` (a guess per cell) |
 | `font/checked.tsv` | Encodings checked by eye: every redrawn character the tables use (kept JIS glyphs need no check) |
 | `font/fixes.tsv` | Corrections where the recognition was wrong |
+| `data/*.txt` | Strings in game data files (`# file:` line, then `offset<TAB>Chinese`), written in place by `tools/cn_text/patch_file.py` |
+| `art/pieces.txt` | Rectangles only: where `tools/cn_art.py` puts 美希命's Chinese art pieces (and our labels) into the US textures, at install |
+| `art/labels.txt`, `art/labels/*.png` | Our own Chinese art labels for English words the patch left in Japanese (Reloading → 装填中, GOT ITEM → 获得道具, …), drawn by `tools/cn_text/draw_labels.py` (Pillow) with Noto Serif SC (SIL OFL) or Microsoft YaHei Bold (images made with Windows fonts may be distributed). Redraw after changing labels.txt |
 
 ## Build the patch
 

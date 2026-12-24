@@ -1,0 +1,48 @@
+# Chinese art labels (our own art), drawn by tools/cn_text/draw_labels.py into labels/<name>.png and placed into
+# the US textures by cn_art.py (`image` lines in pieces.txt). size = the English word's box in the US texture.
+
+name reload
+size 158 42
+text 装填中
+font NotoSerifSC-VF.ttf
+weight 900
+fill #2a2a2a #0a0a0a
+glow 6 #ffffff 2.2
+spacing 6
+
+name shoot
+size 85 31
+text 射击
+font NotoSerifSC-VF.ttf
+weight 900
+fill #ff4030 #e00000
+glow 3 #ffb0b0 2.2
+
+name got_item
+size 163 55
+text 获得道具
+font msyhbd.ttc
+scale_x 0.88
+fill #fff27a #ff9a00
+stroke 1 #6a3000
+glow 5 #ffd000 1.3
+
+name zoom
+size 83 32
+text 缩放
+font NotoSerifSC-VF.ttf
+weight 700
+fill #ffffff
+glow 2 #000000 1.5
+spacing 4
+
+name done
+size 94 64
+text 完成
+font NotoSerifSC-VF.ttf
+weight 900
+fill #b80c0c
+frame 3 #b80c0c
+rough 0.22
+rotate 14
+spacing 2

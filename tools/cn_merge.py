@@ -178,19 +178,34 @@ def merge_par(us, jp, cn, where, stats):
     pu, pj, pc = us.paths(), jp.paths(), cn.paths()
     changed = False
     for path, ju in pu.items():
+        full = f"{where}/{path}"
+        art = cn_art.ops_for(full, ART)
+        under = cn_art.has_under(full, ART)
         if path not in pj or path not in pc:
             stats["us-only entry"] += 1
             continue
         jj, jc = pj[path], pc[path]
-        if jp.bodies[jj] == cn.bodies[jc]:
+        same = jp.bodies[jj] == cn.bodies[jc]
+        if same and not art and not under:
             stats["kept (CN unchanged)"] += 1
             continue
         nu, nj, nc = nested(us, ju), nested(jp, jj), nested(cn, jc)
         if nu and nj and nc:
-            if merge_par(nu, nj, nc, f"{where}/{path}", stats):
+            if merge_par(nu, nj, nc, full, stats):
                 # a rebuilt nested archive is stored uncompressed
                 us.set_body(ju, nu.write(), 0, 0)
                 changed = True
+            continue
+        if same or art:
+            # our own Chinese art drawn into the US texture (translation/cn/art/pieces.txt, `image` lines);
+            # the patch's own texture is passed for `piece` lines when it changed one
+            data = cn_art.build(full, us.plain(ju), None if same else cn.plain(jc), ART)
+            if data is not None:
+                us.set_body(ju, data, 0, 0)
+                stats["drawn in Chinese (our art)"] += 1
+                changed = True
+            else:
+                stats["kept (CN unchanged)"] += 1
             continue
         fl, size, _, _ = cn.entries[jc]
         us.set_body(ju, cn.bodies[jc], fl, size)
