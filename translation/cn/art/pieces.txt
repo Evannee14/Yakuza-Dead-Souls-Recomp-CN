@@ -259,3 +259,93 @@ piece  345 0 486 66   345 0 486 66 copy
 file: data/2d/cse.par/pjz_mg_roulette.par/2d_mn_mg_roulette01.dds
 clear  254 416 652 498
 image  one_on_one  257 419 649 495
+
+# ---- the loading pictures: the US logo erased (grunge from beside it, in its own shape) and the Japanese
+# logo drawn in its place, in grey like the US one (the pictures keep only the green channel)
+file: data/2d/first_load_picture/2d_cf_light_sensitive_0.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+patch  483 158 926 331  0 -160 32          # the US logo
+mono   circle   10 14 504 481  589 133 840 370  43
+mono   sub      64 53 456 459  717 147 843 277  73
+mono   ruby     11 4 241 54  738 284 836 306  73
+mono   ryu      53 18 466 495  566 120 782 370  73
+mono   tm       4 2 60 31  795 346 814 356  73
+file: data/2d/first_load_picture/2d_cf_light_sensitive_1.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+patch  90 158 533 331  0 -150 32          # the US logo
+mono   circle   10 14 504 481  196 133 447 370  43
+mono   sub      64 53 456 459  324 147 450 277  73
+mono   ruby     11 4 241 54  345 284 443 306  73
+mono   ryu      53 18 466 495  173 120 389 370  73
+mono   tm       4 2 60 31  402 346 421 356  73
+file: data/2d/first_load_picture/2d_cf_light_sensitive_2.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+patch  483 158 926 331  0 -160 32          # the US logo
+mono   circle   10 14 504 481  589 133 840 370  43
+mono   sub      64 53 456 459  717 147 843 277  73
+mono   ruby     11 4 241 54  738 284 836 306  73
+mono   ryu      53 18 466 495  566 120 782 370  73
+mono   tm       4 2 60 31  795 346 814 356  73
+file: data/2d/first_load_picture/2d_cf_light_sensitive_3.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+patch  90 157 533 330  0 -160 32          # the US logo
+mono   circle   10 14 504 481  196 132 447 369  43
+mono   sub      64 53 456 459  324 146 450 276  73
+mono   ruby     11 4 241 54  345 283 443 305  73
+mono   ryu      53 18 466 495  173 118 389 369  73
+mono   tm       4 2 60 31  402 345 421 355  73
+file: data/2d/first_load_picture/2d_cf_light_sensitive_4.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+patch  96 216 488 371  0 -200 32          # the US logo
+mono   circle   10 14 504 481  191 195 411 404  43
+mono   sub      64 53 456 459  303 208 414 322  73
+mono   ruby     11 4 241 54  321 329 408 347  73
+mono   ryu      53 18 466 495  170 184 360 403  73
+mono   tm       4 2 60 31  371 383 388 391  73
+file: data/2d/first_load_picture/2d_cf_light_sensitive_5.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+patch  96 164 488 319  0 150 32          # the US logo
+mono   circle   10 14 504 481  191 143 411 352  43
+mono   sub      64 53 456 459  303 156 414 270  73
+mono   ruby     11 4 241 54  321 277 408 295  73
+mono   ryu      53 18 466 495  170 132 360 351  73
+mono   tm       4 2 60 31  371 331 388 339  73
+
+# ---- the boot screen's logo, a texture inside the US EBOOT (at 013afd44, 512x128 DXT1, grey on black; the
+# patch's EBOOT has its own Japanese one): the Japanese logo from the title layers, where the US logo ends
+file: eboot/boot_logo.dds
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_redcircle.dds as circle
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_sub.dds as sub
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ruby.dds as ruby
+from   cn data/2d/cse.par/pjz_title.par/2d_jm_title_ryu.dds as ryu
+from   cn data/2d/cse.par/pjz_title.par/2d_mn_title_tm.dds as tm
+clear  0 0 512 128
+grey   circle   10 14 504 481  385 10 505 124  90
+grey   sub      64 53 456 459  447 17 507 80  156
+grey   ruby     11 4 241 54  456 83 504 93  156
+grey   ryu      53 18 466 495  374 4 478 124  156
+grey   tm       4 2 60 31  484 113 493 117  156

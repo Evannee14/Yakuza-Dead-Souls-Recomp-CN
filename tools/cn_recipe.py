@@ -14,7 +14,8 @@ outcome, as steps over the US and CN files:
   entries not named stay as in the US archive);
 - a data file put together from pieces of the US and the CN file plus a few literal bytes ("delta": pointers,
   headers, the Chinese of our own tables), about 6 KB of literals in all;
-- a texture with our Chinese art ("art": the operations of translation/cn/art/pieces.txt, labels included as PNG).
+- a texture with our Chinese art ("art": the operations of translation/cn/art/pieces.txt, labels included as PNG;
+  `from` lines name other textures, of the US game or the patch, read when the edition is built).
 
 Every input and output carries its SHA-1, so the launcher can tell a different disc or patch version, and check what
 it built. The menus' text patch ships as our side only (guest address, Chinese bytes); the launcher reads the
@@ -22,7 +23,8 @@ English bytes from the package's EBOOT.
 
 --check rebuilds every file from the recipe here (art through cn_art.py) and compares it with --merged.
 """
-import argparse, hashlib, json, os, sys
+import argparse
+import struct, hashlib, json, os, sys
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -99,6 +101,12 @@ def art_ops(full, labels):
             out.append(["erase", *a, b, t, g, way])
         elif kind == "glow":
             out.append(["glow", *a, *b])
+        elif kind == "from":
+            out.append(["from", a, b, how])
+        elif kind == "patch":
+            out.append(["patch", *a, *b])
+        elif kind in ("mono", "grey"):
+            out.append([kind, a, *b, *how])
         else:
             out.append(["piece", *a, *b, how])
     return out
@@ -147,6 +155,18 @@ def par_node(o, u, c, where, labels, st):
     return ent
 
 
+# textures inside the EBOOT (art table sections `file: eboot/<name>`): drawn when the edition is built, from the
+# player's EBOOT, and written as text patch entries (the changed blocks)
+EBOOT_ART = {"eboot/boot_logo.dds": 0x013AFD44}
+
+
+def eboot_dds(b, o):
+    """the DDS file at offset o of an EBOOT: header and top level"""
+    h, w = struct.unpack_from("<II", b, o + 12)
+    bs = 8 if b[o + 84:o + 88] == b"DXT1" else 16
+    return b[o:o + 128 + ((w + 3) // 4) * ((h + 3) // 4) * bs]
+
+
 def make(a):
     labels, files, st = {}, [], Stats()
     for dp, _, fn in os.walk(a.merged):
@@ -177,6 +197,14 @@ def make(a):
             else:
                 raise ValueError(f"{rel}: not on the US disc and not the CN file")
             files.append(rec)
+    eboot_art = []
+    elf = make_patch.Elf(a.eboot)
+    for name, va in EBOOT_ART.items():
+        o = elf.off(va)
+        tex = eboot_dds(elf.b, o)
+        eboot_art.append({"name": name, "va": f"{va:08x}", "ops": art_ops(name, labels),
+                          "out": sha(cn_art.build(name, tex, None, ART, LOAD))})
+        st["EBOOT textures"] += 1
     lines, bad, used, _ = make_patch.build(a.eboot)
     if bad:
         raise SystemExit(f"the menu tables have {bad} problems (make_patch.py)")
@@ -184,7 +212,10 @@ def make(a):
     return {"format": FORMAT, "game": "BLUS30826",
             "credit": "Chinese translation: 美希命 (text, font, art); Chinese edition tables and labels",
             "eboot": {"note": "English bytes read from the package's EBOOT.elf / EBOOT_60.elf at each address"},
-            "text": text, "labels": labels, "files": files}, st
+            "text": text, "labels": labels, "files": files, "eboot_art": eboot_art}, st
+
+
+LOAD = None
 
 
 # ---- applying it here, for --check ----------------------------------------------------------------------
@@ -217,7 +248,7 @@ def apply_file(rec, ub, cb):
     if n["t"] == "par":
         return build_par(n["e"], M.Par(ub), M.Par(cb) if cb else None, rec["path"]).write()
     if n["t"] == "art":
-        return cn_art.build(rec["path"], ub, cb, ART)
+        return cn_art.build(rec["path"], ub, cb, ART, LOAD)
     return undelta(n["ops"], [ub, cb or b""])
 
 
@@ -230,6 +261,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
+    global LOAD
+    LOAD = M.art_loader(a.us, a.cn)
     r, st = make(a)
     with open(a.out + ".tmp", "w", encoding="utf-8", newline="\n") as f:
         json.dump(r, f, ensure_ascii=False, separators=(",", ":"))
