@@ -35,10 +35,12 @@ moves to the next 0x800 boundary when it would cross one, or when it started on 
 (the original packers align some entries that would not cross); the archive is padded to 0x800. Every
 original archive of the game and the patch reads and writes back byte-identical with this (--selftest).
 """
-import argparse, hashlib, os, struct, sys
+import argparse, difflib, hashlib, os, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cn_text"))
 import cn_art  # noqa: E402
+import cnfont  # noqa: E402
 
 ART = cn_art.read_table(cn_art.TABLE)
 
@@ -215,6 +217,20 @@ def merge_par(us, jp, cn, where, stats):
                 us.set_body(ju, data, 0, 0)
                 changed = True
             continue
+        ub, jb = us.plain(ju), jp.plain(jj)
+        if path.lower().endswith("dispose_string.bin") and ub != jb:
+            data = merge_strlist(ub, jb, cn.plain(jc), stats, full)
+            if data != ub:
+                us.set_body(ju, data, 0, 0)
+                changed = True
+            continue
+        if ub[:4] == TBL_MAGIC and jb[:4] == TBL_MAGIC and ub != jb:
+            # a column table (items, abilities, tips ...): the US game values and rows stay, only text changes
+            data = merge_tbl(ub, jb, cn.plain(jc), stats, full)
+            if data != ub:
+                us.set_body(ju, data, 0, 0)
+                changed = True
+            continue
         fl, size, _, _ = cn.entries[jc]
         us.set_body(ju, cn.bodies[jc], fl, size)
         stats["taken from CN"] += 1
@@ -243,8 +259,6 @@ _auth_extra = None
 def auth_extra():
     global _auth_extra
     if _auth_extra is None:
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cn_text"))
-        import cnfont
         _auth_extra = {}
         for line in open(AUTH_EXTRA, encoding="utf-8"):
             if line.startswith("#") or not line.strip():
@@ -543,21 +557,87 @@ def tbl_enc(t, vals):
     return t, n, b + bytes(-len(b) % 4)
 
 
-def merge_tbl(us_b, jp_b, cn_b, stats):
+def tbl_sigs(rows, cols, data):
+    """Each row's game values (the non-string columns), to pair the rows of two versions of a table."""
+    sig = [[] for _ in range(rows)]
+    for c, d in zip(cols, data):
+        if b"\0string" in c[0] or not rows:
+            continue
+        w = len(d) // rows
+        if w == 0 or len(d) - w * rows >= 4:
+            continue
+        for r in range(rows):
+            sig[r].append(d[r * w:(r + 1) * w])
+    return [tuple(x) for x in sig]
+
+
+TABLE_ROWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "translation", "cn", "table_rows.tsv")
+TABLE_TEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "translation", "cn", "table_text.tsv")
+
+
+def tsv(path):
+    if not os.path.exists(path):
+        return []
+    return [l.rstrip("\n").split("\t") for l in open(path, encoding="utf-8") if l.strip() and not l.startswith("#")]
+
+
+# columns whose ASCII text the patch kept from the Japanese on purpose: the objective titles read "Chapter1-2" in
+# 美希命's edition, where the US says "Part I Chapter 2: Cut Off"
+TBL_TAKE_ASCII = {("data/bootpar/boot.par/explanation.bin", 0)}
+
+
+def tbl_hand_pairs(where):
+    """translation/cn/table_rows.tsv: {US row: JP row} for a table with no game values to pair by, or None."""
+    pairs = {}
+    for w, ur, jr in tsv(TABLE_ROWS):
+        if w.lower() == where.lower():
+            (u0, u1), (j0, j1) = (map(int, x.split("-")) for x in (ur, jr))
+            if u1 - u0 != j1 - j0:
+                raise ValueError(f"table_rows.tsv: {where} {ur} and {jr} differ in length")
+            pairs.update(zip(range(u0, u1 + 1), range(j0, j1 + 1)))
+    return pairs or None
+
+
+def tbl_pairs(us, jp):
+    """{US row: JP row}: all rows when the tables have the same rows, else the rows whose game values match in
+    order (the US added or dropped rows: explanation.bin, substory_result.bin, complete_minigame.bin)."""
+    if len(us) == len(jp):
+        return dict(enumerate(range(len(jp))))
+    pairs = {}
+    for tag, a0, a1, b0, b1 in difflib.SequenceMatcher(None, jp, us, autojunk=False).get_opcodes():
+        if tag == "equal" or tag == "replace" and a1 - a0 == b1 - b0:
+            pairs.update(zip(range(b0, b1), range(a0, a1)))
+    return pairs
+
+
+def merge_tbl(us_b, jp_b, cn_b, stats, where=""):
     rows, uc, ud = tbl_read(us_b)
     jrows, jc, jd = tbl_read(jp_b)
     crows, cc, cd = tbl_read(cn_b)
-    if not (rows == jrows == crows and [c[0] for c in uc] == [c[0] for c in jc] == [c[0] for c in cc]):
-        raise ValueError("column table: the files have different columns or rows")
+    if not (jrows == crows and [c[0] for c in uc] == [c[0] for c in jc] == [c[0] for c in cc]):
+        raise ValueError("column table: the files have different columns")
+    pairs = tbl_hand_pairs(where) or tbl_pairs(tbl_sigs(rows, uc, ud), tbl_sigs(jrows, jc, jd))
+    if rows != jrows and not any(b"\0string" not in c[0] and len(set(tbl_sigs(rows, [c], [d]))) > 1
+                                  for c, d in zip(uc, ud)) and not tbl_hand_pairs(where):
+        raise ValueError(f"column table {where}: the US added or dropped rows and nothing pairs them "
+                         "(translation/cn/table_rows.tsv)")
+    ours = {(int(r), int(k)): cnfont.enc(t.replace("\\n", "\n"))
+            for w, r, k, t in tsv(TABLE_TEXT) if w.lower() == where.lower()}
+    if rows != jrows:
+        stats["rows the US added or changed (kept)"] += rows - len(pairs)
     for k, c in enumerate(uc):
         if b"\0string" not in c[0]:
             continue
         u = tbl_dec(c[1], c[2], ud[k], rows)
-        j = tbl_dec(jc[k][1], jc[k][2], jd[k], rows)
-        n = tbl_dec(cc[k][1], cc[k][2], cd[k], rows)
+        j = tbl_dec(jc[k][1], jc[k][2], jd[k], jrows)
+        n = tbl_dec(cc[k][1], cc[k][2], cd[k], jrows)
         for r in range(rows):
-            if u[r] is not None and take_cn(n[r], j[r]):
-                u[r] = n[r]
+            if (r, k) in ours:
+                u[r] = ours[(r, k)]
+                stats["text ours (US-only rows)"] += 1
+            elif r in pairs and u[r] is not None and (take_cn(n[pairs[r]], j[pairs[r]]) or n[pairs[r]] and (
+                    where.lower(), k) in TBL_TAKE_ASCII):
+                u[r] = n[pairs[r]]
                 stats["text taken from CN"] += 1
             elif u[r]:
                 stats["text kept (US)"] += 1
@@ -569,6 +649,51 @@ def merge_tbl(us_b, jp_b, cn_b, stats):
     for d in ud:
         out += d
     return bytes(out)
+
+
+# ---- indexed string lists (dispose_string.bin: enemy and boss names among the model and behaviour names) ----
+# Big-endian: u16 count, u16 0, u32 offset of the offset table (8), the offsets, then the strings. The game
+# reads them by index, and the US release dropped a name (JP 1310, 実験体アラハバキＡ): every string after it
+# sits one place earlier, so the patch's Japanese-layout file would hand the US data wrong model names. The US
+# list stays; each US string whose Japanese counterpart the patch translated takes the patch's text. Strings
+# pair where the identifiers match; a block of names of another length needs translation/cn/table_rows.tsv.
+
+def strlist_read(d):
+    n, off = struct.unpack_from(">H", d, 0)[0], struct.unpack_from(">I", d, 4)[0]
+    if off != 8:
+        raise ValueError("string list: table not at 8")
+    return [d[o:d.index(b"\0", o)] for o in struct.unpack_from(f">{n}I", d, 8)]
+
+
+def strlist_write(head, strs):
+    out, body = bytearray(head[:8]), bytearray()
+    struct.pack_into(">H", out, 0, len(strs))
+    base = 8 + 4 * len(strs)
+    for t in strs:
+        out += struct.pack(">I", base + len(body))
+        body += t + b"\0"
+    return bytes(out + body)
+
+
+def merge_strlist(us_b, jp_b, cn_b, stats, where):
+    u, j, c = strlist_read(us_b), strlist_read(jp_b), strlist_read(cn_b)
+    if len(c) != len(j):
+        raise ValueError(f"{where}: the patch's list has another length than the Japanese")
+    hand = tbl_hand_pairs(where) or {}
+    pairs = {}
+    for tag, a0, a1, b0, b1 in difflib.SequenceMatcher(None, j, u, autojunk=False).get_opcodes():
+        if tag == "equal" or tag == "replace" and a1 - a0 == b1 - b0:
+            pairs.update(zip(range(b0, b1), range(a0, a1)))
+        elif any(r in hand for r in range(b0, b1)):
+            pairs.update({r: hand[r] for r in range(b0, b1) if r in hand})
+        else:
+            stats["strings the US changed (kept)"] += b1 - b0
+            print(f"  note: {where}: US strings {b0}-{b1 - 1} pair with nothing, kept", file=sys.stderr)
+    for r, q in pairs.items():
+        if c[q] != j[q] and take_cn(c[q], j[q]):
+            u[r] = c[q]
+            stats["text taken from CN"] += 1
+    return strlist_write(us_b, u)
 
 
 # ---- tutorial goals (data/scenario/tutorial.bin) -------------------------------------------------
@@ -687,7 +812,7 @@ def main():
             how = "merged string table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
         elif us_b[:4] == TBL_MAGIC and jp_b and jp_b != us_b and jp_b[:4] == TBL_MAGIC and cn_b[:4] == TBL_MAGIC:
             s = Counter()
-            data = merge_tbl(us_b, jp_b, cn_b, s)
+            data = merge_tbl(us_b, jp_b, cn_b, s, rel)
             how = "merged column table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
         elif rel.lower() in SKEL_FILES and jp_b and jp_b != us_b:
             s = Counter()

@@ -48,6 +48,12 @@ piece    6 131 152 157     5  79 203 112        # 体力上限增加  Max Health
 piece  190 220 337 247     5 119 198 152        # 获得技能之魂  Soul Points Received
 piece    6  83 165 112   189 215 369 251        # 技能之魂总数  Total Soul Points
 
+# ---- banners the US redrew in another shape (the patch's 128x128 two-line art, the US 256x64 one line) ----
+file: data/2d/cse.par/pjz_get_ability.par/2d_cf_get_ability_asc.dds
+clear    0   0 256  64
+piece    2   3 123  61     4   4 125  62 copy     # 能力      (Ability
+piece    3  66 125 126   127   3 249  63 copy     # 获得       Acquired)
+
 # ---- our own Chinese labels (labels.txt → labels/*.png) for English words the patch left Japanese ----
 # image <label> <US rectangle>: the rectangle is cleared and the label (drawn at its size) placed in it.
 file: data/2d/cse.par/pjz_btl_weapon.par/2d_jm_btl_weapon_reload.dds
