@@ -2,6 +2,7 @@
  * vk_overlay_theme -- see vk_overlay_theme.h.
  */
 #include "vk_overlay_theme.h"
+#include "vk_overlay_i18n.h"
 
 #include <string.h>
 
@@ -140,7 +141,7 @@ void vk_ov_heading(const char* text)
     ImGui::Dummy(ImVec2(1.0f, st.ItemSpacing.y * 0.5f));
     ImGui::PushFont(s_bold, st.FontSizeBase * 1.08f);
     ImGui::PushStyleColor(ImGuiCol_Text, t.accent);
-    ImGui::TextUnformatted(text);
+    ImGui::TextUnformatted(vk_ov_tr(text));
     ImGui::PopStyleColor();
     ImGui::PopFont();
     /* the rule: lit at the left, fading out to the right */
@@ -155,7 +156,7 @@ void vk_ov_heading(const char* text)
 bool vk_ov_begin(const char* name, bool* open, ImGuiWindowFlags flags)
 {
     ImGui::PushFont(s_bold, 0.0f);   /* the title bar in the bold face */
-    const bool r = ImGui::Begin(name, open, flags);
+    const bool r = ImGui::Begin(vk_ov_tr(name), open, flags);
     ImGui::PopFont();
     return r;
 }
@@ -169,7 +170,7 @@ bool vk_ov_choice(const char* label, bool hl, const ImVec2& size)
     ImGui::PushStyleColor(ImGuiCol_Border, hl ? t.accent_hi : ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, hl ? 2.0f * k : 0.0f);
     ImGui::PushFont(hl ? s_bold : NULL, 0.0f);
-    const bool r = ImGui::Button(label, size);
+    const bool r = ImGui::Button(vk_ov_tr(label), size);
     ImGui::PopFont();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(3);

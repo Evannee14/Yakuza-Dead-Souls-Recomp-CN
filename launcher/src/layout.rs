@@ -176,6 +176,9 @@ impl Layout {
         } else {
             vec![]
         };
+        // the in-game F2 menu, notices and dialogs in Chinese (engine vk_overlay_i18n) when the game or
+        // the launcher's window is Chinese
+        let ui_zh = lang == crate::lang::Lang::Cn || crate::i18n::zh();
         let Some(app) = &self.app else {
             let mut cmd = Command::new("bash");
             cmd.arg(self.data.join("run.sh")).current_dir(&self.data);
@@ -187,6 +190,9 @@ impl Layout {
             let _ = &tr_env;   // (Dead Souls) no translation layer: the game is in English
             for (k, v) in &cn_env {
                 cmd.env(k, v);
+            }
+            if ui_zh {
+                cmd.env("PS3_UI_LANG", "zh");
             }
             for (k, v) in env {
                 cmd.env(k, v);
@@ -285,6 +291,9 @@ impl Layout {
         }
         for (k, v) in &cn_env {
             cmd.env(k, v);
+        }
+        if ui_zh {
+            cmd.env("PS3_UI_LANG", "zh");
         }
         for (k, v) in env {
             cmd.env(k, v);
