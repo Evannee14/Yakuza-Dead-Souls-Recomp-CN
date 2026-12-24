@@ -65,3 +65,53 @@ image  zoom  45 0 128 32                          # Zoom → 缩放
 file: data/2d/cse.par/pjz_sub_result.par/2d_jm_sub_result.dds
 clear  140 0 240 72
 image  done  144 4 238 68                         # Done (stamp) → 完成
+# chō-han: the JP tiles 丁 / 半 (as in 美希命's edition); the small ones redrawn in the US colours
+file: data/2d/cse.par/pjz_mg_chouhan.par/2d_yk_mg_chouhan.dds
+piece  392 9 439 56   392 9 439 56 copy           # Even → 丁 (JP tile)
+piece  456 9 503 56   456 9 503 56 copy           # Odd → 半 (JP tile)
+erase  92 123 116 139  dark 110
+over   small_ding  92 123 116 139                 # Even → 丁
+erase  124 123 148 139  dark 110
+over   small_ban  124 123 148 139                 # Odd → 半
+# chinchiro: Bk Pl Wn Ls Pa → 庄 闲 胜 负 平
+file: data/2d/cse.par/pjz_mg_chinchiro.par/2d_yk_mg_chinchiro.dds
+erase  14 78 50 114  light 165 2
+over   tile_zhuang  15 79 49 113
+erase  78 78 114 114  light 165 2
+over   tile_xian  79 79 113 113
+erase  142 78 178 114  light 165 2
+over   tile_sheng  143 79 177 113
+erase  206 78 242 114  light 165 2
+over   tile_fu  207 79 241 113
+erase  270 78 306 114  light 165 2
+over   tile_ping  271 79 305 113
+# hanafuda: the Dealer coin → 庄
+file: data/2d/cse.par/pjz_mg_hanafuda01.par/2d_yk_mg_hanafuda01.dds
+erase  301 18 344 56  dark 80 2
+over   coin_zhuang  305 20 339 54
+# oicho-kabu: Dl Pl Wn Ls → 庄 闲 胜 负, Total → 合计
+file: data/2d/cse.par/pjz_mg_kabu01.par/2d_mn_mg_kabu01.dds
+erase  14 78 50 114  light 165 2
+over   tile_zhuang  15 79 49 113
+erase  78 78 114 114  light 165 2
+over   tile_xian  79 79 113 113
+erase  142 78 178 114  light 165 2
+over   tile_sheng  143 79 177 113
+erase  206 78 242 114  light 165 2
+over   tile_fu  207 79 241 113
+erase  294 372 362 403  light 105 2
+over   total  296 373 362 403
+# shogi: Take Back → 悔棋, Time Limit → 剩余时间 (on the silver bars)
+file: data/2d/cse.par/pjz_mg_shougi.par/2d_yk_mg_shougi.dds
+erase  10 44 145 68  dark 110 2 h
+over   take_back  12 46 142 66
+erase  11 264 152 292  dark 110 2 h
+over   time_limit  13 266 150 290
+# table tennis: Hit Rally → 回合, HEAT Gauge (and its blurred copy) → 热血槽
+file: data/2d/cse.par/pjz_mg_onsentakkyu.par/2d_jm_mg_onsentakkyu_01.dds
+clear  247 56 380 93
+image  rally  251 58 376 90
+clear  186 94 310 126
+image  heat_gauge  190 98 305 122
+clear  322 92 452 127
+image  heat_gauge_blur  327 95 447 124
