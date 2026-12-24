@@ -155,3 +155,412 @@ font msyhbd.ttc
 fill #ffffff
 glow 2 #ffffff 1.5
 blur 1.1
+
+# ---- karaoke: menu words (white, black edge), the result screen ----
+name k_sing
+size 140 82
+text 唱歌
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align left
+
+name k_top
+size 88 50
+text 前
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align right
+
+name k_scores
+size 200 56
+text 评分
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align left
+
+name k_rules
+size 112 52
+text 规则
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align left
+
+name k_requests
+size 265 60
+text 点歌
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align left
+
+name k_replay
+size 119 56
+text 回放
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align left
+
+name k_back
+size 90 46
+text 返回
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align left
+
+name k_congrats
+size 748 48
+text 恭喜达成1000分!!
+font msyhbd.ttc
+fill #fff27a #e0a000
+stroke 2 #3a2a00
+glow 3 #000000 1.2
+
+name k_congrats_blur
+size 750 50
+text 恭喜达成1000分!!
+font msyhbd.ttc
+fill #ffffff
+stroke 2 #ffffff
+glow 3 #ffffff 1.6
+blur 1.2
+
+name k_number1
+size 326 40
+text 荣获第1名！
+font msyhbd.ttc
+fill #fff27a #e0a000
+stroke 2 #3a2a00
+glow 3 #000000 1.2
+
+name k_results
+size 120 31
+text 结果公布
+font msyhbd.ttc
+fill #ffffff
+glow 1 #000000 1.0
+
+name k_title
+size 64 30
+text 标题
+font msyhbd.ttc
+fill #ffffff
+
+name k_new
+size 28 26
+text 新
+font msyhbd.ttc
+fill #e8d800
+
+name k_menu
+size 150 30
+text 返回菜单
+font msyhbd.ttc
+fill #ffffff
+
+name k_ok
+size 64 30
+text 确定
+font msyhbd.ttc
+fill #ffffff
+
+name k_next
+size 80 30
+text 下一首
+font msyhbd.ttc
+fill #ffffff
+
+name k_fin_辛
+size 40 30
+text 辛
+font msyhbd.ttc
+fill #7cc8e0
+
+name k_fin_苦
+size 40 30
+text 苦
+font msyhbd.ttc
+fill #7cc8e0
+
+name k_fin_了
+size 40 30
+text 了
+font msyhbd.ttc
+fill #7cc8e0
+
+# ---- oicho-kabu result brush: Win / Lose ----
+name kabu_win
+size 150 92
+text 胜利
+font STXINGKA.TTF
+fill #ffffff #c8c8c8
+glow 2 #000000 1.0
+
+name kabu_lose
+size 180 84
+text 失败
+font STXINGKA.TTF
+fill #ffffff #c8c8c8
+glow 2 #000000 1.0
+
+# ---- oicho-kabu hands (word sprites; Three + of + a Kind make the three of a kind) ----
+name kh_zero
+size 178 62
+text 零点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_one
+size 144 62
+text 一点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_two
+size 164 62
+text 二点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_four
+size 181 62
+text 四点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_five
+size 171 62
+text 五点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_six
+size 124 63
+text 六点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_seven
+size 222 63
+text 七点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_eight
+size 209 63
+text 八点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_nine
+size 183 63
+text 九点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_three
+size 214 64
+text 三点
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_akind
+size 233 64
+text (豹子)
+font NotoSerifSC-VF.ttf
+weight 900
+fill #eef6ff #7890a8
+stroke 1 #202830
+
+name kh_gfour
+size 63 62
+align right
+text 四
+font NotoSerifSC-VF.ttf
+weight 900
+fill #fffbd0 #b8a040
+stroke 1 #302810
+
+name kh_gone
+size 63 63
+text 一
+font NotoSerifSC-VF.ttf
+weight 900
+fill #fffbd0 #b8a040
+stroke 1 #302810
+
+name kh_gnine
+size 183 63
+text 九一
+font NotoSerifSC-VF.ttf
+weight 900
+fill #fffbd0 #b8a040
+stroke 1 #302810
+
+# ---- golf ----
+name g_tohole
+size 116 23
+text 距球洞
+font msyhbd.ttc
+fill #ffffff
+align right
+
+name g_flight
+size 220 24
+text 飞行距离
+font msyhbd.ttc
+fill #f4ec50
+align right
+
+name g_stroke
+size 106 24
+text 杆
+font msyhbd.ttc
+fill #ffffff
+align left
+
+# ---- bowling: N连击 ----
+name bw_1
+size 191 57
+text 1连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_7
+size 205 56
+text 7连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_2
+size 205 57
+text 2连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_8
+size 205 57
+text 8连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_3
+size 205 57
+text 3连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_9
+size 204 57
+text 9连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_4
+size 207 57
+text 4连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_10
+size 232 57
+text 10连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_11
+size 232 57
+text 11连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_5
+size 205 56
+text 5连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_6
+size 205 57
+text 6连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
+
+name bw_12
+size 232 57
+text 12连击
+font msyhbd.ttc
+fill #f0ff50 #58c000
+stroke 3 #1a5a00
+outline 3 #ffffff
+glow 2 #000000 0.8
+scale_x 0.9
