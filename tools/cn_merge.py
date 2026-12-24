@@ -12,8 +12,8 @@ English text, so the patch's files cannot simply be laid over the US game. Inste
     game has it. When the US changed it too (its own text tables, scenario.bin), the patch's Japanese-made
     file may not fit the US program: it is left out unless --take-us-changed names it (or 'all').
   - a file the patch did not change (same bytes as the Japanese game's) is left out.
-  - two kinds of US-changed files are merged anyway: the street-name table (by group and id) and the
-    textures translation/cn/art/pieces.txt names (cn_art.py: the patch's pieces into the US layout).
+  - some US-changed files are merged anyway: the street-name table (by group and id), the mail table
+    (mail by mail), the scenario script's scene titles and the textures translation/cn/art/pieces.txt names (cn_art.py: the patch's pieces into the US layout).
 
   python -I tools/cn_merge.py --us <US USRDIR> --jp <JP disc USRDIR> [--jp <JP update USRDIR> ...]
                               --cn <CN patch USRDIR> --out <translation dir> [--report <file>]
@@ -207,6 +207,17 @@ def merge_par(us, jp, cn, where, stats):
 # ("STID_ST_KAMURO") with a NUL, then entries [u8 id][u8 length][text][NUL], then ff ff. The US and the
 # Japanese files have the same groups and ids (the US text differs); the patch rebuilt the Japanese one.
 
+def take_cn(cn, jp):
+    """The patch's text replaces the US's unless the patch left it as the Japanese with kana in it (names in
+    kanji read the same in Chinese, so the same bytes still count as translated)."""
+    if cn is None or cn == b"":
+        return False
+    if cn != jp:
+        return True
+    t = cn.decode("cp932", "replace")
+    return not any("\u3041" <= ch <= "\u30fa" for ch in t)
+
+
 def stid_read(d):
     groups, o = [], 0
     while o < len(d):
@@ -247,7 +258,7 @@ def merge_stid(us_b, jp_b, cn_b, stats):
     for name, items, _ in us:
         for it in items:
             k = (name, it[0])
-            if k in cnd and cnd[k] != jpd.get(k):
+            if k in cnd and take_cn(cnd[k], jpd.get(k)):
                 it[1] = cnd[k]
                 stats["taken from CN"] += 1
             else:
@@ -256,6 +267,118 @@ def merge_stid(us_b, jp_b, cn_b, stats):
 
 
 STID_FILES = {"data/stage/flag_data/street_name.dat"}
+
+
+# ---- mail table (data/scenario/mail.bin) ---------------------------------------------------------
+# Big-endian: u32 offset of the records, u32 count, u32 (17); records of 9 u32: sender, subject, offset and
+# count of the body's line pointers, 0, the mail's key (internal), kind, the sender as listed, 0; then the
+# line-pointer arrays (0 = blank line), then the NUL-terminated strings. Mail i is the same mail in the US and
+# Japanese files; the US breaks the bodies into other lines, so a body is taken whole.
+
+MAIL_TEXT = (0, 1, 7)   # sender, subject, sender as listed (5, the key, stays the US's)
+
+
+def mail_read(d):
+    w = lambda o: struct.unpack_from(">I", d, o)[0]
+    s = lambda o: d[o:d.index(b"\0", o)] if o else None
+    base, n = w(0), w(4)
+    recs = []
+    for i in range(n):
+        f = [w(base + 36 * i + 4 * k) for k in range(9)]
+        lines = [s(w(f[2] + 4 * k)) for k in range(f[3])]
+        recs.append(([s(v) if k in MAIL_TEXT + (5,) else v for k, v in enumerate(f)], lines))
+    return base, recs
+
+
+def mail_write(head, base, recs):
+    arrays = base + 36 * len(recs)
+    pool_at = arrays + 4 * sum(len(l) for _, l in recs)
+    pool, where = bytearray(), {}
+
+    def ref(t):
+        if t is None:
+            return 0
+        if t not in where:
+            where[t] = pool_at + len(pool)
+            pool.extend(t + b"\0")
+        return where[t]
+
+    out = bytearray(head[:base])
+    lines_out, at = bytearray(), arrays
+    for f, lines in recs:
+        g = list(f)
+        for k in (0, 1):
+            g[k] = ref(f[k])
+        g[2], g[3] = at, len(lines)
+        for t in lines:
+            lines_out += struct.pack(">I", ref(t))
+        at += 4 * len(lines)
+        g[5], g[7] = ref(f[5]), ref(f[7])
+        out += struct.pack(">9I", *g)
+    return bytes(out + lines_out + pool)
+
+
+def merge_mail(us_b, jp_b, cn_b, stats):
+    base, us = mail_read(us_b)
+    _, jp = mail_read(jp_b)
+    _, cn = mail_read(cn_b)
+    if not (len(us) == len(jp) == len(cn)):
+        raise ValueError("mail.bin: the files have different mail counts")
+    for (uf, ul), (jf, jl), (cf, cl) in zip(us, jp, cn):
+        for k in MAIL_TEXT:
+            if take_cn(cf[k], jf[k]):
+                uf[k] = cf[k]
+                stats["text taken from CN"] += 1
+        if cl != jl or any(take_cn(t, t) for t in cl):
+            ul[:] = cl
+            stats["body taken from CN"] += 1
+        else:
+            stats["body kept (US)"] += 1
+    return mail_write(us_b, base, us)
+
+
+# ---- scenario script (data/scenario/scenario.bin) -------------------------------------------------
+# A big-endian bytecode file; u32 at 0x1c = where its strings start. The patch changed only string pointers
+# (the scene titles, appended to the end of the file). The US script is the Japanese one with insertions,
+# so the two are aligned word by word (string pointers and offsets as wildcards); each pointer the patch
+# changed then names the US field to point at the same Chinese string, appended to the US file.
+
+def merge_scenario(us_b, jp_b, cn_b, stats):
+    import difflib
+    w = lambda d, o: struct.unpack_from(">I", d, o)[0]
+    cstr = lambda d, o: d[o:d.index(b"\0", o)]
+    up, jpool = w(us_b, 0x1C), w(jp_b, 0x1C)
+    if w(cn_b, 0x1C) != jpool or cn_b[:jpool] == jp_b[:jpool]:
+        raise ValueError("scenario.bin: unexpected patch layout")
+    isp = lambda d, v, pool: pool <= v < len(d) and d[v - 1] == 0
+
+    def toks(d, pool):
+        return [("P" if isp(d, v, pool) else "N" if 0x100 <= v < 0x80000000 else v)
+                for v in (w(d, o) for o in range(0, pool, 4))]
+
+    sm = difflib.SequenceMatcher(None, toks(us_b, up), toks(jp_b, jpool), autojunk=False)
+    jp2us = {}
+    for a, b, n in sm.get_matching_blocks():
+        for k in range(n):
+            jp2us[b + k] = a + k
+    out = bytearray(us_b)
+    added = {}
+    for o in range(0, jpool, 4):
+        jv, cv = w(jp_b, o), w(cn_b, o)
+        if jv == cv:
+            continue
+        a = jp2us.get(o // 4)
+        if a is None or not isp(us_b, w(us_b, 4 * a), up) or not isp(cn_b, cv, jpool):
+            stats["changed pointer not placed"] += 1
+            continue
+        t = cstr(cn_b, cv)
+        if t not in added:
+            added[t] = len(out)
+            out += t + b"\0"
+        struct.pack_into(">I", out, 4 * a, added[t])
+        stats["pointer to CN text"] += 1
+    stats["CN strings"] = len(added)
+    return bytes(out)
 
 
 def find_ci(root, rel):
@@ -309,6 +432,14 @@ def main():
             s = Counter()
             data = merge_stid(us_b, jp_b, cn_b, s)
             how = "merged string table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif rel.lower() == "data/scenario/scenario.bin" and jp_b and jp_b != us_b:
+            s = Counter()
+            data = merge_scenario(us_b, jp_b, cn_b, s)
+            how = "merged script strings: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif rel.lower() == "data/scenario/mail.bin" and jp_b and jp_b != us_b:
+            s = Counter()
+            data = merge_mail(us_b, jp_b, cn_b, s)
+            how = "merged mail table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
         elif rel.lower().endswith(".dds") and jp_b and jp_b != us_b and cn_art.ops_for(rel, ART):
             data = cn_art.build(rel, us_b, cn_b)
             how = "the patch's pieces put into the US texture (translation/cn/art/pieces.txt)"
