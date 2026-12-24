@@ -1,0 +1,4 @@
+# file: data/minigame/batting/pinup.tec
+# batting-cage posters: 美希命's text (their patch appends it to the JP file), in place of the US strings.
+0010f	写真海报　Ｎｏ．１
+0014e	写真海报　Ｎｏ．２

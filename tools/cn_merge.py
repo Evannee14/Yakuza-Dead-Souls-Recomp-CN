@@ -13,7 +13,9 @@ English text, so the patch's files cannot simply be laid over the US game. Inste
     file may not fit the US program: it is left out unless --take-us-changed names it (or 'all').
   - a file the patch did not change (same bytes as the Japanese game's) is left out.
   - some US-changed files are merged anyway: the street-name table (by group and id), the mail table
-    (mail by mail), the scenario script's scene titles and the textures translation/cn/art/pieces.txt names (cn_art.py: the patch's pieces into the US layout).
+    (mail by mail), the scenario script's scene titles, the tutorial goals, the column
+    tables (minigame opponents, cabaret items: string columns row by row), the cabaret's string list
+    and the textures translation/cn/art/pieces.txt names (cn_art.py: the patch's pieces into the US layout).
 
   python -I tools/cn_merge.py --us <US USRDIR> --jp <JP disc USRDIR> [--jp <JP update USRDIR> ...]
                               --cn <CN patch USRDIR> --out <translation dir> [--report <file>]
@@ -214,6 +216,8 @@ def take_cn(cn, jp):
         return False
     if cn != jp:
         return True
+    if all(c < 0x80 for c in cn):  # the same ASCII (numbers, Latin names): not a translation
+        return False
     t = cn.decode("cp932", "replace")
     return not any("\u3041" <= ch <= "\u30fa" for ch in t)
 
@@ -381,6 +385,160 @@ def merge_scenario(us_b, jp_b, cn_b, stats):
     return bytes(out)
 
 
+# ---- column tables (magic 20 07 03 19: minigame opponents, cabaret items ...) ------------------------
+# Big-endian: magic, u32 column count, u32 row count, 0; per column 48 bytes of name ("name\0string_idx]")
+# and u32 type, item count, data size, 0; then each column's data in order, padded to 4. String columns
+# store rows three ways: type 0 one string per row; type 1 unique strings then one index byte per row;
+# type 2 [u16 row][string] for the rows that have one. String columns are merged row by row; the rest
+# (game values) stay the US's.
+
+TBL_MAGIC = b"\x20\x07\x03\x19"
+
+
+def tbl_read(d):
+    n, rows = struct.unpack_from(">II", d, 4)
+    cols, o = [], 0x10
+    for _ in range(n):
+        cols.append([d[o:o + 48]] + list(struct.unpack_from(">4I", d, o + 48)))
+        o += 64
+    data = []
+    for c in cols:
+        data.append(d[o:o + c[3]])
+        o += c[3]
+    if o != len(d):
+        raise ValueError("column table: sizes do not add up")
+    return rows, cols, data
+
+
+def tbl_dec(t, n, data, rows):
+    out, p = [None] * rows, 0
+    def cstr():
+        nonlocal p
+        e = data.index(b"\0", p)
+        s, p = data[p:e], e + 1
+        return s
+    if t == 0:
+        for r in range(n):
+            out[r] = cstr()
+    elif t == 1:
+        pool = [cstr() for _ in range(n)]
+        for r in range(rows):
+            out[r] = pool[data[p + r]]
+    elif t == 2:
+        for _ in range(n):
+            r = struct.unpack_from(">H", data, p)[0]
+            p += 2
+            out[r] = cstr()
+    else:
+        raise ValueError(f"column table: string column of type {t}")
+    return out
+
+
+def tbl_enc(t, vals):
+    if t == 1:
+        pool = list(dict.fromkeys(vals))
+        if len(pool) > 255 or None in pool:
+            return tbl_enc(0, vals)
+        b, n = b"".join(s + b"\0" for s in pool) + bytes(pool.index(s) for s in vals), len(pool)
+    elif t == 2:
+        ent = [(r, s) for r, s in enumerate(vals) if s is not None]
+        b, n = b"".join(struct.pack(">H", r) + s + b"\0" for r, s in ent), len(ent)
+    else:
+        t, b, n = 0, b"".join((s or b"") + b"\0" for s in vals), len(vals)
+    return t, n, b + bytes(-len(b) % 4)
+
+
+def merge_tbl(us_b, jp_b, cn_b, stats):
+    rows, uc, ud = tbl_read(us_b)
+    jrows, jc, jd = tbl_read(jp_b)
+    crows, cc, cd = tbl_read(cn_b)
+    if not (rows == jrows == crows and [c[0] for c in uc] == [c[0] for c in jc] == [c[0] for c in cc]):
+        raise ValueError("column table: the files have different columns or rows")
+    for k, c in enumerate(uc):
+        if b"\0string" not in c[0]:
+            continue
+        u = tbl_dec(c[1], c[2], ud[k], rows)
+        j = tbl_dec(jc[k][1], jc[k][2], jd[k], rows)
+        n = tbl_dec(cc[k][1], cc[k][2], cd[k], rows)
+        for r in range(rows):
+            if u[r] is not None and take_cn(n[r], j[r]):
+                u[r] = n[r]
+                stats["text taken from CN"] += 1
+            elif u[r]:
+                stats["text kept (US)"] += 1
+        c[1], c[2], ud[k] = tbl_enc(c[1], u)
+        c[3] = len(ud[k])
+    out = bytearray(us_b[:0x10])
+    for c in uc:
+        out += c[0] + struct.pack(">4I", *c[1:5])
+    for d in ud:
+        out += d
+    return bytes(out)
+
+
+# ---- tutorial goals (data/scenario/tutorial.bin) -------------------------------------------------
+# Big-endian: 0, u32 offset of the records (0x10), u32 count; records of 0x50 bytes; then the strings.
+# The three files have the same records word for word but the string pointers, so each US pointer whose
+# Chinese text replaces the US's points at it, appended to the US file.
+
+def merge_tutorial(us_b, jp_b, cn_b, stats):
+    w = lambda d, o: struct.unpack_from(">I", d, o)[0]
+    cstr = lambda d, o: d[o:d.index(b"\0", o)]
+    end = w(us_b, 4) + 0x50 * w(us_b, 8)
+    if us_b[:12] != jp_b[:12] or cn_b[:12] != jp_b[:12]:
+        raise ValueError("tutorial.bin: different record tables")
+    isp = lambda d, v: end <= v < len(d) and d[v - 1] == 0
+    out, added = bytearray(us_b), {}
+    for o in range(0, end, 4):
+        u, j, c = w(us_b, o), w(jp_b, o), w(cn_b, o)
+        if not (isp(us_b, u) and isp(jp_b, j) and isp(cn_b, c)):
+            if len({u, j, c}) > 1:
+                raise ValueError(f"tutorial.bin: records differ at {o:#x}")
+            continue
+        t = cstr(cn_b, c)
+        if not take_cn(t, cstr(jp_b, j)):
+            stats["kept (US)"] += 1
+            continue
+        if t not in added:
+            added[t] = len(out)
+            out += t + b"\0"
+        struct.pack_into(">I", out, o, added[t])
+        stats["taken from CN"] += 1
+    return bytes(out)
+
+
+# ---- string lists without offsets (data/minigame/cabaret/common_param.bin) -------------------------
+# Strings one after another with small binary fields between them and nothing that points into the file
+# (the patch's file is another size and works). When the three files have the same binary pieces between
+# their strings, the strings are swapped one for one.
+
+SKEL_STR = __import__("re").compile(rb"(?:[\x20-\x7e\x0a\xa0-\xdf]|[\x81-\x9f\xe0-\xfc][\x40-\xfc])+(?=\x00)")
+SKEL_FILES = {"data/minigame/cabaret/common_param.bin"}
+
+
+def skel_split(d):
+    segs, p = [], 0
+    for m in SKEL_STR.finditer(d):
+        if m.end() - m.start() < 2:
+            continue
+        segs += [d[p:m.start()], m.group()]
+        p = m.end()
+    return segs + [d[p:]]
+
+
+def merge_skel(us_b, jp_b, cn_b, stats):
+    u, j, c = skel_split(us_b), skel_split(jp_b), skel_split(cn_b)
+    if not (len(u) == len(j) == len(c) and u[0::2] == j[0::2] == c[0::2]):
+        raise ValueError("string list: the files differ between their strings")
+    for k in range(1, len(u), 2):
+        if take_cn(c[k], j[k]):
+            u[k] = c[k]
+            stats["taken from CN"] += 1
+        else:
+            stats["kept (US)"] += 1
+    return b"".join(u)
+
+
 def find_ci(root, rel):
     cur = root
     for part in rel.split("/"):
@@ -432,6 +590,18 @@ def main():
             s = Counter()
             data = merge_stid(us_b, jp_b, cn_b, s)
             how = "merged string table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif us_b[:4] == TBL_MAGIC and jp_b and jp_b != us_b and jp_b[:4] == TBL_MAGIC and cn_b[:4] == TBL_MAGIC:
+            s = Counter()
+            data = merge_tbl(us_b, jp_b, cn_b, s)
+            how = "merged column table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif rel.lower() in SKEL_FILES and jp_b and jp_b != us_b:
+            s = Counter()
+            data = merge_skel(us_b, jp_b, cn_b, s)
+            how = "merged string list: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif rel.lower() == "data/scenario/tutorial.bin" and jp_b and jp_b != us_b:
+            s = Counter()
+            data = merge_tutorial(us_b, jp_b, cn_b, s)
+            how = "merged tutorial goals: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
         elif rel.lower() == "data/scenario/scenario.bin" and jp_b and jp_b != us_b:
             s = Counter()
             data = merge_scenario(us_b, jp_b, cn_b, s)

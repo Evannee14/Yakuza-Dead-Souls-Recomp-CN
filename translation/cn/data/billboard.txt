@@ -1,0 +1,6 @@
+# file: data/minigame/batting/billboard_item.tec
+# batting-cage coupons: 美希命's text (their patch appends it to the JP file), in place of the US strings.
+0003c	棒球打击优惠券
+0004b	台球优惠券
+00057	保龄球优惠券
+00066	将棋优惠券

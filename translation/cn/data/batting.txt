@@ -1,0 +1,17 @@
+# file: data/minigame/batting/batting_item.tec
+# batting-cage items: 美希命's text (their patch appends it to the JP file), in place of the US strings.
+001d9	{9f68}鱼饭团
+001ea	{9fa9}蛋金枪鱼三明治
+001fe	能量饮料
+00207	护符
+00220	总{9651}三明治
+0022e	护手
+00238	电气石手链
+00252	强身饮料Ｚ
+0025e	钢材{8ecd}
+0026d	打／中／吧护符
+0027f	{99c0}米{9973}{99b4}{e0e1}布
+0029c	精力饮料Ｘ
+002a7	强身饮料ＺＺ
+002b4	神{94f9}木片
+002c0	火花精力饮料
