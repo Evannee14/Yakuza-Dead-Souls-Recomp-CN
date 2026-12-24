@@ -70,7 +70,7 @@ pub fn language(lay: &crate::layout::Layout) -> Status {
     // (Dead Souls) the US disc is in English; the Chinese edition adds 美希命's translation as a layer
     if true {
         return match crate::lang::get(&lay.data) {
-            crate::lang::Lang::Cn if crate::chinese::ready(&lay.data) => Status { ok: true, text: "Chinese (美希命's translation)".into() },
+            crate::lang::Lang::Cn if crate::chinese::ready(&lay.data) => Status { ok: true, text: "Chinese".into() },
             crate::lang::Lang::Cn => Status { ok: false, text: "Chinese: the Chinese files are not installed".into() },
             _ => Status { ok: true, text: "English".into() },
         };
