@@ -200,7 +200,7 @@ bash packaging/windows/build_windows.sh   # cross-builds the Windows folder (cla
   [glslang](https://github.com/KhronosGroup/glslang) (BSD-3 and others),
   [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [SMAA](https://github.com/iryoku/smaa) (MIT),
   [egui](https://github.com/emilk/egui) (MIT/Apache-2.0), [7-Zip](https://www.7-zip.org) (LGPL, shipped
-  unmodified for the install), and the Shippori Mincho font (SIL OFL 1.1). Their license files are in
+  unmodified for the install), and the Shippori Mincho and Noto Serif SC fonts (SIL OFL 1.1). Their license files are in
   `engine/third_party/`, `launcher/assets/` and the release's `licenses/` folder.
 
 ## Legal

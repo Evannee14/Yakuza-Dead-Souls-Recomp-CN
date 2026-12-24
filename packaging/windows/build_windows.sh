@@ -84,7 +84,9 @@ if has package; then
   cp "$WIN/7zip/7z.exe" "$WIN/7zip/7z.dll" "$OUT/engine/"
   cp "$WIN/7zip/License.txt" "$OUT/licenses/7-Zip-License.txt"
   cp "$WIN/sdl2/SDL2-2.32.10/LICENSE.txt" "$OUT/licenses/SDL2-License.txt"
-  cp "$D/launcher/assets/OFL-ShipporiMincho.txt" "$OUT/licenses/"
+  cp "$D/launcher/assets/OFL-ShipporiMincho.txt" "$D/launcher/assets/OFL-NotoSerifSC.txt" "$OUT/licenses/"
+  # (Chinese edition) the recipe the launcher builds translation-cn/ from (tools/cn_recipe.py)
+  if [ -f "$D/work/chinese/cn_build.json" ]; then mkdir -p "$OUT/engine/chinese"; cp "$D/work/chinese/cn_build.json" "$OUT/engine/chinese/"; fi
   cp "$D"/packaging/licenses/* "$OUT/licenses/"   # engine, glslang, SPIRV-Tools, ImGui, SMAA...
   du -sh "$OUT"
 fi
