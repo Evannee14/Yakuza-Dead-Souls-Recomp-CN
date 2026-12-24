@@ -317,6 +317,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Linux · AppImage", "Linux · AppImage"),
     ("Port not found (work/build/KenzanRecomp)", "未找到移植程序（work/build/KenzanRecomp）"),
     ("Chinese: the Chinese files are not installed", "中文：尚未安装中文文件"),
+    ("Chinese: this version needs the Chinese files built again", "中文：此版本需要重新生成中文文件"),
     ("The game will start in English.", "游戏将以英文启动。"),
     ("The game will start in Chinese.", "游戏将以中文启动。"),
     ("The game will start in Japanese.", "游戏将以日文启动。"),
