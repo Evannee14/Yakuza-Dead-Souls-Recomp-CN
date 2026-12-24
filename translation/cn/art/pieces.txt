@@ -115,3 +115,123 @@ clear  186 94 310 126
 image  heat_gauge  190 98 305 122
 clear  322 92 452 127
 image  heat_gauge_blur  327 95 447 124
+# karaoke menu: Sing, Top (10), Scores, Rules, Requests, Replay, Back
+file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_menu1.dds
+clear  3 279 147 365
+image  k_sing  3 281 147 363
+clear  160 298 252 351
+image  k_top  162 299 250 350
+clear  3 372 207 431
+image  k_scores  5 373 205 429
+clear  229 375 345 431
+image  k_rules  231 377 343 429
+clear  5 442 274 505
+image  k_requests  7 443 272 503
+clear  281 442 404 501
+image  k_replay  283 443 402 499
+clear  410 451 502 499
+image  k_back  411 452 501 498
+# karaoke results
+file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_kekka.dds
+clear  6 5 760 57
+image  k_congrats  8 6 756 54
+clear  4 65 761 120
+image  k_congrats_blur  7 68 757 118
+clear  356 132 688 176
+image  k_number1  358 134 684 174
+clear  893 62 1014 98
+image  k_results  893 65 1013 96
+erase  786 10 884 54  light 200 1
+over   k_title  790 13 854 43                     # Title (on the cyan tab)
+erase  827 70 855 97  light 150 1
+over   k_new  827 70 855 96
+erase  792 110 1012 137  light 190 1 h
+over   k_menu  840 108 990 138
+erase  792 150 892 177  light 190 1 h
+over   k_ok  812 148 876 178
+erase  912 150 1012 177  light 190 1 h
+over   k_next  924 148 1004 178
+erase  115 376 170 412  light 125 2
+over   k_fin_辛  122 380 162 410                    # ★ Fin ★ → ★辛苦了★
+erase  208 376 263 412  light 125 2
+over   k_fin_苦  215 380 255 410
+erase  301 376 357 412  light 125 2
+over   k_fin_了  309 380 349 410
+# oicho-kabu: the result brush, Win → 胜利, Lose → 失败
+file: data/2d/cse.par/pjz_mg_kabu01.par/2d_yk_mg_result_asc.dds
+clear  46 100 204 202
+image  kabu_win  49 106 199 198
+clear  28 210 218 304
+image  kabu_lose  33 215 213 299
+# oicho-kabu hand names (silver: points; gold: 四一 and 九一)
+file: data/2d/cse.par/pjz_mg_kabu02.par/2d_yk_mg_kabu02.dds
+clear  4 14 188 82
+image  kh_zero  7 17 185 79
+clear  222 14 372 82
+image  kh_one  225 17 369 79
+clear  414 14 584 82
+image  kh_two  417 17 581 79
+clear  606 14 793 82
+image  kh_four  609 17 790 79
+clear  813 14 990 82
+image  kh_five  816 17 987 79
+clear  10 95 140 164
+image  kh_six  13 98 137 161
+clear  238 95 466 164
+image  kh_seven  241 98 463 161
+clear  521 95 736 180
+image  kh_eight  524 98 733 161
+clear  811 95 1000 164
+image  kh_nine  814 98 997 161
+clear  11 192 231 262
+image  kh_three  14 195 228 259
+clear  238 193 326 262
+clear  331 192 570 262
+image  kh_akind  334 195 567 259
+clear  624 194 813 262
+image  kh_gfour  745 197 808 259
+clear  831 193 1014 262
+image  kh_gone  836 196 899 259
+clear  16 287 205 356
+image  kh_gnine  19 290 202 353
+# golf: To Hole → 距球洞, Flight Distance → 飞行距离, Stroke → 杆
+file: data/2d/cse.par/pjz_mg_golf01.par/2d_yk_mg_golf_text.dds
+clear  381 4 501 31
+image  g_tohole  383 6 499 29
+clear  280 65 506 95
+image  g_flight  282 67 502 91
+clear  353 162 463 190
+image  g_stroke  355 164 461 188
+file: data/2d/cse.par/pjz_mg_golf02.par/2d_yk_mg_golf_text.dds
+clear  381 4 501 31
+image  g_tohole  383 6 499 29
+clear  280 65 506 95
+image  g_flight  282 67 502 91
+clear  353 162 463 190
+image  g_stroke  355 164 461 188
+# bowling: "N Straight" → "N连击" (strikes in a row), redrawn whole
+file: data/2d/cse.par/pjz_mg_bowling.par/2d_jm_mg_bowling_renzoku.dds
+clear  38 10 233 71
+image  bw_1  40 12 231 69
+clear  268 11 477 71
+image  bw_7  270 13 475 69
+clear  24 75 233 136
+image  bw_2  26 77 231 134
+clear  268 75 477 136
+image  bw_8  270 77 475 134
+clear  24 140 233 201
+image  bw_3  26 142 231 199
+clear  269 140 477 201
+image  bw_9  271 142 475 199
+clear  22 206 233 267
+image  bw_4  24 208 231 265
+clear  257 206 493 267
+image  bw_10  259 208 491 265
+clear  257 271 493 332
+image  bw_11  259 273 491 330
+clear  24 272 233 332
+image  bw_5  26 274 231 330
+clear  24 336 233 397
+image  bw_6  26 338 231 395
+clear  257 336 493 397
+image  bw_12  259 338 491 395

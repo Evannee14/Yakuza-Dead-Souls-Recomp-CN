@@ -20,7 +20,8 @@ labels.txt, one label per block of `key value` lines, blocks separated by a blan
     rough    0.25                   ink speckle: share of pixels knocked out of text and frame (optional)
     spacing  4                      extra pixels between characters (optional)
     scale_x  0.8                    squeeze the text horizontally (optional)
-    align    left                   left in the box instead of centred (optional)
+    outline  3 #ffffff              a second stroke outside the first (optional)
+    align    left                   left (or right) in the box instead of centred (optional)
     blur     2.5                    blur the whole label (a flash or glow copy of a word; optional)
 """
 import argparse
@@ -91,7 +92,9 @@ def render(spec):
     gr = int(glow[0]) if glow else 0
     frame = spec.get("frame", "").split()
     fw = int(frame[0]) if frame else 0
-    pad = sw + gr + (fw * 3 if fw else 0)
+    outl = spec.get("outline", "").split()
+    ow = int(outl[0]) if outl else 0
+    pad = sw + ow + gr + (fw * 3 if fw else 0)
     rot = float(spec.get("rotate", 0))
     # the largest font size whose (rotated) result fits the box
     lo, hi, best = 6, H * 3, None
@@ -139,6 +142,10 @@ def render(spec):
         gm = gm.filter(ImageFilter.GaussianBlur(gr / 2))
         gm = gm.point(lambda v: min(255, int(v * float(glow[2]) if len(glow) > 2 else v)))
         out.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", (cw, ch), colour(glow[1])).split(), gm)))
+    if ow:
+        om = ink.filter(ImageFilter.MaxFilter(2 * (sw + ow) - 1)).filter(ImageFilter.GaussianBlur(1.2))
+        om = om.point(lambda v: min(255, v * 2))
+        out.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", (cw, ch), colour(outl[1])).split(), om)))
     if sw:
         sm = ink.filter(ImageFilter.MaxFilter(2 * sw + 1))
         out.alpha_composite(Image.merge("RGBA", (*Image.new("RGB", (cw, ch), colour(stroke[1])).split(), sm)))
@@ -146,7 +153,8 @@ def render(spec):
     if rot:
         out = out.rotate(rot, resample=Image.BICUBIC, expand=True)
     box = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    x = 0 if spec.get("align") == "left" else (W - out.width) // 2
+    al = spec.get("align")
+    x = 0 if al == "left" else W - out.width if al == "right" else (W - out.width) // 2
     box.alpha_composite(out, (x, (H - out.height) // 2))
     if "blur" in spec:
         box = box.filter(ImageFilter.GaussianBlur(float(spec["blur"])))
