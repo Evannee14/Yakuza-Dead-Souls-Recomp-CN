@@ -168,7 +168,12 @@ if (Has 'package') {
     Copy-Item "$SevenZip\7z.exe", "$SevenZip\7z.dll" "$Out\engine\"
     Copy-Item "$SevenZip\License.txt" "$Out\licenses\7-Zip-License.txt"
     Copy-Item "$Win\sdl2\SDL2-$Sdl2Ver\LICENSE.txt" "$Out\licenses\SDL2-License.txt"
-    Copy-Item "$D\launcher\assets\OFL-ShipporiMincho.txt" "$Out\licenses\"
+    Copy-Item "$D\launcher\assets\OFL-ShipporiMincho.txt", "$D\launcher\assets\OFL-NotoSerifSC.txt" "$Out\licenses\"
+    # (Chinese edition) the recipe the launcher builds translation-cn/ from (tools/cn_recipe.py; no game data in it)
+    if (Test-Path "$D\work\chinese\cn_build.json") {
+        New-Item -ItemType Directory -Force "$Out\engine\chinese" | Out-Null
+        Copy-Item "$D\work\chinese\cn_build.json" "$Out\engine\chinese\"
+    } else { Write-Warning "work\chinese\cn_build.json missing: the package cannot install Chinese" }
     Copy-Item "$D\packaging\licenses\*" "$Out\licenses\"   # engine, glslang, SPIRV-Tools, ImGui, SMAA...
     $mb = (Get-ChildItem $Out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
     Write-Host ("   {0:N0} MB" -f $mb)

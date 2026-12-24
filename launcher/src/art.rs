@@ -30,26 +30,65 @@ pub fn title(size: f32) -> FontId {
     FontId::new(size, mincho_bold())
 }
 
-pub fn setup_fonts(ctx: &egui::Context) {
+/// The Japanese lettering (龍が如く): Shippori Mincho in every window language.
+pub fn hero(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("hero".into()))
+}
+
+/// A CJK face of the system, behind the bundled ones: Chinese the subset lacks (a file name, a path)
+/// still shows. Read once; None when there is none.
+fn system_cjk() -> Option<(Vec<u8>, u32)> {
+    let cands: &[(&str, u32)] = if cfg!(windows) {
+        &[("C:\\Windows\\Fonts\\msyh.ttc", 0), ("C:\\Windows\\Fonts\\simsun.ttc", 0), ("C:\\Windows\\Fonts\\msyh.ttf", 0)]
+    } else {
+        &[
+            ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),
+            ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", 2),
+            ("/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", 2),
+            ("/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", 0),
+            ("/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc", 0),
+        ]
+    };
+    cands.iter().find_map(|(f, i)| std::fs::read(f).ok().map(|d| (d, *i)))
+}
+
+/// The faces: Shippori Mincho (SIL OFL 1.1) for English and the Japanese lettering, Noto Serif SC
+/// (SIL OFL 1.1; assets/OFL-NotoSerifSC.txt) for Chinese, each subset to the characters used. With
+/// the window in Chinese the Chinese face comes first, so a line never mixes Japanese and Chinese forms.
+pub fn setup_fonts(ctx: &egui::Context, zh: bool) {
+    static SYS: std::sync::OnceLock<Option<(Vec<u8>, u32)>> = std::sync::OnceLock::new();
     let mut f = FontDefinitions::default();
-    f.font_data.insert(
-        "mincho".into(),
-        Arc::new(FontData::from_static(include_bytes!("../assets/ShipporiMincho-Regular.subset.ttf"))),
-    );
-    f.font_data.insert(
-        "mincho-bold".into(),
-        Arc::new(FontData::from_static(include_bytes!("../assets/ShipporiMincho-Bold.subset.ttf"))),
-    );
-    // egui's own faces stay behind each family for anything the subset lacks (the check marks)
+    let mut put = |name: &str, data: FontData| {
+        f.font_data.insert(name.into(), Arc::new(data));
+    };
+    put("mincho", FontData::from_static(include_bytes!("../assets/ShipporiMincho-Regular.subset.ttf")));
+    put("mincho-bold", FontData::from_static(include_bytes!("../assets/ShipporiMincho-Bold.subset.ttf")));
+    put("sc", FontData::from_static(include_bytes!("../assets/NotoSerifSC-Regular.subset.ttf")));
+    put("sc-bold", FontData::from_static(include_bytes!("../assets/NotoSerifSC-Bold.subset.ttf")));
+    let sys = SYS.get_or_init(system_cjk).as_ref().map(|(d, i)| {
+        let mut fd = FontData::from_owned(d.clone());
+        fd.index = *i;
+        fd
+    });
+    let has_sys = sys.is_some();
+    if let Some(fd) = sys {
+        put("sys-cjk", fd);
+    }
+    // egui's own faces stay behind each family for anything the subsets lack (the check marks)
     let fallback = f.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    let with = |first: &str| {
-        let mut v = vec![first.to_string()];
+    let with = |first: &[&str]| {
+        let mut v: Vec<String> = first.iter().map(|s| s.to_string()).collect();
+        if has_sys {
+            v.push("sys-cjk".into());
+        }
         v.extend(fallback.iter().cloned());
         v
     };
-    f.families.insert(mincho(), with("mincho"));
-    f.families.insert(mincho_bold(), with("mincho-bold"));
-    f.families.insert(FontFamily::Proportional, with("mincho"));
+    let (reg, bold) = if zh { (["sc", "mincho"], ["sc-bold", "mincho-bold"]) } else { (["mincho", "sc"], ["mincho-bold", "sc-bold"]) };
+    f.families.insert(mincho(), with(&reg));
+    f.families.insert(mincho_bold(), with(&bold));
+    f.families.insert(FontFamily::Proportional, with(&reg));
+    f.families.insert(FontFamily::Name("hero".into()), with(&["mincho-bold", "sc-bold"]));
     ctx.set_fonts(f);
 }
 
@@ -462,7 +501,7 @@ pub fn play_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
         }
     }
     p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.5, if enabled { GOLD } else { GOLD_DIM }), StrokeKind::Inside);
-    p.text(r.center(), Align2::CENTER_CENTER, label, title(28.0), if enabled { Color32::WHITE } else { MUTED });
+    p.text(r.center(), Align2::CENTER_CENTER, crate::i18n::tr(label), title(28.0), if enabled { Color32::WHITE } else { MUTED });
     resp.on_hover_cursor(if enabled { egui::CursorIcon::PointingHand } else { egui::CursorIcon::NotAllowed })
 }
 
@@ -477,7 +516,7 @@ pub fn section(ui: &mut Ui, name: &str) {
         GOLD,
         Stroke::NONE,
     ));
-    let g = p.text(Pos2::new(r.left() + 20.0, r.center().y), Align2::LEFT_CENTER, name, title(19.0), CRIMSON_HI);
+    let g = p.text(Pos2::new(r.left() + 20.0, r.center().y), Align2::LEFT_CENTER, crate::i18n::tr(name), title(19.0), CRIMSON_HI);
     p.line_segment(
         [Pos2::new(g.right() + 12.0, r.center().y), Pos2::new(r.right(), r.center().y)],
         Stroke::new(1.0, LINE),
@@ -501,6 +540,7 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// A tab of the bottom bar; the active one is gold with a crimson bar under it.
 pub fn tab(ui: &mut Ui, name: &str, active: bool) -> Response {
+    let name = &crate::i18n::tr(name);
     let font = title(17.0);
     let galley = ui.painter().layout_no_wrap(name.to_uppercase(), font.clone(), TEXT);
     let size = galley.size() + Vec2::new(24.0, 18.0);

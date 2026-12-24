@@ -16,10 +16,13 @@ mod verify;
 mod shaders;
 mod oldcopy;
 mod chinese;
+mod i18n;
 
 use art::*;
 use config::{Choice, Settings};
-use eframe::egui::{self, Color32, CornerRadius, FontId, RichText, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, FontId, Stroke, Vec2};
+// (Chinese edition) every RichText::new goes through the window language (i18n.rs)
+use i18n::{tr, RichText};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant, SystemTime};
@@ -138,7 +141,6 @@ fn last_session(lay: &layout::Layout) -> Option<String> {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> App {
-        setup_fonts(&cc.egui_ctx);
         style(&cc.egui_ctx);
         let gpu = cc
             .gl
@@ -153,6 +155,8 @@ impl App {
         let lay = layout::Layout::detect(find_root());
         let (lay_input, lay_log) = (lay.input_file(), lay.last_log());
         let root = lay.data.clone();
+        i18n::set_zh(i18n::load(&root));
+        setup_fonts(&cc.egui_ctx, i18n::zh());
         let s = Settings::load(&root);
         let mut app = App {
             skip_launcher: config::skip_launcher(),
@@ -270,13 +274,13 @@ impl App {
                     if let Some(e) = last.strip_prefix("ERR: ") {
                         ui.label(RichText::new(e).color(Color32::from_rgb(0xE0, 0x70, 0x60)));
                         ui.horizontal(|ui| {
-                            if ui.button("Try again").clicked() {
+                            if ui.button(tr("Try again")).clicked() {
                                 self.upd_job = None;
                             }
-                            if ui.button("Open the releases page").clicked() {
+                            if ui.button(tr("Open the releases page")).clicked() {
                                 open_url(update::RELEASES);
                             }
-                            if ui.button("Close").clicked() {
+                            if ui.button(tr("Close")).clicked() {
                                 close = true;
                             }
                         });
@@ -299,10 +303,10 @@ impl App {
                         });
                         self.upd_job = Some((rx, "Starting the download…".into()));
                     }
-                    if ui.button("Later").clicked() {
+                    if ui.button(tr("Later")).clicked() {
                         close = true;
                     }
-                    if ui.button("Skip this version").clicked() {
+                    if ui.button(tr("Skip this version")).clicked() {
                         update::skip(&self.lay.data, &r.tag);
                         close = true;
                     }
@@ -488,10 +492,10 @@ fn row(ui: &mut egui::Ui, name: &str, about: &str, control: impl FnOnce(&mut egu
 fn combo(ui: &mut egui::Ui, id: &str, list: &[Choice], value: &mut String) {
     egui::ComboBox::from_id_salt(id)
         .width(250.0)
-        .selected_text(config::label_of(list, value))
+        .selected_text(tr(config::label_of(list, value)))
         .show_ui(ui, |ui| {
             for c in list {
-                ui.selectable_value(value, c.value.to_string(), c.label);
+                ui.selectable_value(value, c.value.to_string(), tr(c.label));
             }
         });
 }
@@ -580,6 +584,16 @@ impl eframe::App for App {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // the window's own language, apart from the game's (Home -> Language)
+                        let other = if i18n::zh() { "English" } else { "中文" };
+                        if ui.button(egui::RichText::new(other).size(13.5)).on_hover_text(tr("Launcher language")).clicked() {
+                            let zh = !i18n::zh();
+                            i18n::set_zh(zh);
+                            setup_fonts(ui.ctx(), zh);
+                            if let Err(e) = i18n::save(&self.root, zh) {
+                                self.flash(&format!("Could not save: {e}"));
+                            }
+                        }
                         ui.label(RichText::new(format!("v{} · {}", update::VERSION,
                             if cfg!(windows) { "Windows" } else if app_bundle() { "Linux · AppImage" } else { "Linux · dev" }))
                             .color(MUTED).size(13.0));
@@ -629,7 +643,7 @@ impl eframe::App for App {
                             self.play();
                         }
                         ui.add_space(16.0);
-                        ui.label(RichText::new("龍が如く OF THE END").font(title(16.0)).color(GOLD));
+                        ui.label(RichText::new("龍が如く OF THE END").font(hero(16.0)).color(GOLD));
                         ui.label(RichText::new("— DEAD SOULS —").font(title(26.0)).color(TEXT));
                         ui.label(RichText::new("YAKUZA").font(title(68.0)).color(CRIMSON_HI));
                     });
@@ -909,12 +923,12 @@ fn path_row(ui: &mut egui::Ui, name: &str, about: &str, path: &mut String, file_
             enabled,
             egui::TextEdit::singleline(path).desired_width((ui.available_width() - 200.0).max(160.0)).hint_text("path…"),
         );
-        if ui.add_enabled(enabled, egui::Button::new("File…")).clicked() {
+        if ui.add_enabled(enabled, egui::Button::new(tr("File…"))).clicked() {
             if let Some(f) = rfd::FileDialog::new().add_filter(name, file_ext).pick_file() {
                 *path = f.display().to_string();
             }
         }
-        if ui.add_enabled(enabled, egui::Button::new("Folder…")).clicked() {
+        if ui.add_enabled(enabled, egui::Button::new(tr("Folder…"))).clicked() {
             if let Some(f) = rfd::FileDialog::new().pick_folder() {
                 *path = f.display().to_string();
             }
@@ -926,9 +940,9 @@ fn path_row(ui: &mut egui::Ui, name: &str, about: &str, path: &mut String, file_
 fn pick(ui: &mut egui::Ui, id: &str, list: &[(&str, &str)], cur: &str, width: f32) -> Option<String> {
     let shown = list.iter().find(|(v, _)| *v == cur).map(|(_, l)| l.to_string()).unwrap_or_else(|| cur.to_string());
     let mut out = None;
-    egui::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(id).width(width).selected_text(tr(shown)).show_ui(ui, |ui| {
         for (v, l) in list {
-            if ui.selectable_label(*v == cur, *l).clicked() {
+            if ui.selectable_label(*v == cur, tr(*l)).clicked() {
                 out = Some(v.to_string());
             }
         }
@@ -987,7 +1001,7 @@ fn controls_tab(ui: &mut egui::Ui, app: &mut App) {
             }
         });
         ui.add_space(6.0);
-        if ui.button("Restore default bindings").clicked() {
+        if ui.button(tr("Restore default bindings")).clicked() {
             app.inp.reset();
         }
     });
@@ -1069,7 +1083,7 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
                 for p in app.near.clone() {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(format!("Found: {}", p.display())).color(TEXT).size(14.5));
-                        if ui.add_enabled(!running, egui::Button::new("Use this one")).clicked() {
+                        if ui.add_enabled(!running, egui::Button::new(tr("Use this one"))).clicked() {
                             picked = Some(p.clone());
                         }
                     });
@@ -1078,7 +1092,7 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
                     .color(MUTED).size(13.5));
             }
             ui.add_space(4.0);
-            if ui.add_enabled(!running, egui::Button::new("Use an existing installation…")).clicked() {
+            if ui.add_enabled(!running, egui::Button::new(tr("Use an existing installation…"))).clicked() {
                 if let Some(f) = rfd::FileDialog::new().pick_folder() {
                     picked = Some(f);
                 }
@@ -1217,14 +1231,14 @@ fn old_copies_card(ui: &mut egui::Ui, app: &mut App) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if !app.old.confirm {
-                if ui.button(format!("Delete it ({total})")).clicked() {
+                if ui.button(tr(format!("Delete it ({total})"))).clicked() {
                     app.old.confirm = true;
                 }
             } else {
                 if ui.button(RichText::new(format!("Delete {total} for good")).color(BAD)).clicked() {
                     app.old.start_delete();
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     app.old.confirm = false;
                 }
                 ui.label(RichText::new("Your saves and settings are not in it.").color(MUTED).size(13.5));
@@ -1287,8 +1301,8 @@ fn shader_progress(ui: &mut egui::Ui, app: &mut App) {
             .text(RichText::new(format!("{:.0}%", j.frac() * 100.0)).color(Color32::WHITE)));
         ui.horizontal(|ui| {
             ui.label(RichText::new(j.line()).font(title(15.0)).color(TEXT));
-            if ui.add_enabled(!j.stopping(), egui::Button::new("Skip")).on_hover_text(
-                "Stop now and keep what was compiled: the rest compiles while you play (the first session may stutter).")
+            if ui.add_enabled(!j.stopping(), egui::Button::new(tr("Skip"))).on_hover_text(tr(
+                "Stop now and keep what was compiled: the rest compiles while you play (the first session may stutter)."))
                 .clicked() {
                 j.stop();
             }
@@ -1497,7 +1511,7 @@ fn mods_tab(ui: &mut egui::Ui, app: &mut App) {
     );
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        if ui.button("Add mod (.zip)…").clicked() {
+        if ui.button(tr("Add mod (.zip)…")).clicked() {
             if let Some(z) = rfd::FileDialog::new().add_filter("Mod archive", &["zip", "7z", "rar"]).pick_file() {
                 match add_mod_zip(&root, &z) {
                     Ok(n) => app.flash(&format!("Added \"{n}\". It is used the next time the game starts.")),
@@ -1505,7 +1519,7 @@ fn mods_tab(ui: &mut egui::Ui, app: &mut App) {
                 }
             }
         }
-        if ui.button("Open mods folder").clicked() {
+        if ui.button(tr("Open mods folder")).clicked() {
             let _ = Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(&root).spawn();
         }
     });
@@ -1534,7 +1548,7 @@ fn mods_tab(ui: &mut egui::Ui, app: &mut App) {
                     }
                     ui.label(RichText::new(format!("{} file(s)", m.files)).color(MUTED).size(13.5));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Open").clicked() {
+                        if ui.button(tr("Open")).clicked() {
                             let _ = Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(&m.dir).spawn();
                         }
                     });
@@ -1555,16 +1569,16 @@ fn mods_tab(ui: &mut egui::Ui, app: &mut App) {
 
 fn log(ui: &mut egui::Ui, app: &mut App) {
     ui.horizontal(|ui| {
-        if ui.button("Reload").clicked() {
+        if ui.button(tr("Reload")).clicked() {
             app.reload_log();
         }
         if ui.checkbox(&mut app.log_quiet, "Hide routine lines").changed() {
             app.reload_log();
         }
-        if ui.button("Open logs folder").clicked() {
+        if ui.button(tr("Open logs folder")).clicked() {
             let _ = Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(app.lay.work.join("logs")).spawn();
         }
-        if ui.button("Copy").clicked() {
+        if ui.button(tr("Copy")).clicked() {
             ui.ctx().copy_text(app.log_text.clone());
             app.flash("Log copied.");
         }
