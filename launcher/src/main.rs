@@ -346,14 +346,19 @@ impl App {
                 self.lang_ask = Some(lang::Lang::Jp);   // the ISO, to take the disc's files back
                 return;
             }
-            lang::Lang::En if !lang::english_ready(&data) => {
-                self.lang_ask = Some(lang::Lang::En);   // the translation archive
+            // (Chinese edition) English is the US game itself; Chinese needs its files built once
+            lang::Lang::Cn if !chinese::ready(&data) => {
+                self.lang_ask = Some(lang::Lang::Cn);   // 美希命's PKG
                 return;
             }
             _ => {}
         }
         match lang::set(&data, to) {
-            Ok(()) => self.flash(if to == lang::Lang::Jp { "The game will start in Japanese." } else { "The game will start in English." }),
+            Ok(()) => self.flash(match to {
+                lang::Lang::Jp => "The game will start in Japanese.",
+                lang::Lang::Cn => "The game will start in Chinese.",
+                lang::Lang::En => "The game will start in English.",
+            }),
             Err(e) => self.flash(&format!("Could not save the language: {e}")),
         }
         self.recheck();
@@ -701,6 +706,7 @@ fn status_line(ui: &mut egui::Ui, st: &checks::Status) {
 fn home(ui: &mut egui::Ui, app: &mut App) {
     setup_card(ui, app, false);
     old_copies_card(ui, app);
+    language_card(ui, app);
     section(ui, "Ready to play");
     card(ui, |ui| {
         status_line(ui, &app.st_game);
@@ -760,68 +766,50 @@ fn home(ui: &mut egui::Ui, app: &mut App) {
     });
 }
 
-/// Home's Language card: the current language and one button to the other.
+/// Home's Language card (Chinese edition): English (the US game) or Chinese (美希命's translation, built once from
+/// their PKG and the installed game, chinese.rs).
 fn language_card(ui: &mut egui::Ui, app: &mut App) {
-    // (Dead Souls) one language (the US disc): no Language card
-    if true || !app.st_game.ok {
+    if !app.st_game.ok {
         return;
     }
     let running = app.lang_job.as_ref().map(|j| j.lock().map(|g| !g.done).unwrap_or(false)).unwrap_or(false)
         || app.game.is_some();
     let cur = lang::get(&app.root);
+    let cn_ready = chinese::ready(&app.root);
     section(ui, "Language");
     card(ui, |ui| {
         status_line(ui, &app.st_lang);
-        let other = if cur == lang::Lang::Jp { lang::Lang::En } else { lang::Lang::Jp };
-        // the normal edition has no Japanese files: the Japanese edition is a separate download
-        let edition = other != lang::Lang::Jp || lang::jp_ready(&app.lay);
         ui.horizontal(|ui| {
-            let label = if other == lang::Lang::Jp { "Switch to Japanese" } else { "Switch to English" };
-            if ui.add_enabled(!running && edition, egui::Button::new(RichText::new(label).size(15.0))).clicked() {
-                app.switch_lang(other);
+            for (l, label) in [(lang::Lang::En, "English"), (lang::Lang::Cn, "中文 (Chinese)")] {
+                let on = cur == l || (l == lang::Lang::En && cur == lang::Lang::Jp);
+                let b = egui::Button::new(RichText::new(label).size(15.0)).selected(on);
+                if ui.add_enabled(!running && !on, b).clicked() {
+                    app.switch_lang(l);
+                }
             }
         });
-        if !edition {
-            ui.label(RichText::new(format!("Japanese needs the Japanese edition of the port ({}). Your game, \
-                saves and settings stay as they are: download it, put it in place of this one, and switch here.",
-                update::asset(true))).color(MUTED).size(13.5));
-            if ui.link(RichText::new("Open the releases page →").size(14.0)).clicked() {
-                open_url(update::RELEASES);
+        ui.label(RichText::new("Chinese translation by 美希命 (text, font and art), used with their permission. Your saves \
+            work in both languages.").color(MUTED).size(13.5));
+        if app.lang_ask == Some(lang::Lang::Cn) || (cn_ready && cur == lang::Lang::Cn) {
+            ui.add_space(6.0);
+            if !cn_ready || app.lang_ask == Some(lang::Lang::Cn) {
+                ui.label(RichText::new("Chinese is 美希命's translation of the Japanese release, carried over to the US game. \
+                    Point to their Chinese patch (the update PKG for BLJM60316, \"美希命汉化及更新补丁v1\"): the launcher builds \
+                    the Chinese files from it and your installed game (about 1.1 GB, a minute or two). Your game files are \
+                    not changed.").color(TEXT).size(14.0));
+            } else {
+                ui.label(RichText::new("To build the Chinese files again (another copy of the patch, or after reinstalling \
+                    the game), point to the PKG.").color(MUTED).size(13.5));
             }
-        }
-        ui.label(RichText::new("Your saves work in both languages.").color(MUTED).size(13.5));
-        match app.lang_ask {
-            Some(lang::Lang::Jp) => {
-                ui.add_space(6.0);
-                ui.label(RichText::new("This installation has the translation inside the game's files (an earlier version of the \
-                    port installed it so). To play in Japanese, the 1040 files it replaced are read back from your ISO once \
-                    (about 4.4 GB); the translation is kept beside the game, and switching is instant from then on.")
-                    .color(TEXT).size(14.0));
-                path_row(ui, "Game (ISO or folder)", "The same BLUS30826 disc the game was installed from.", &mut app.disc_path, &["iso", "ISO"], !running);
-                let ok = !running && !app.disc_path.trim().is_empty();
-                if ui.add_enabled(ok, egui::Button::new(RichText::new("Separate the translation").size(15.0))).clicked() {
-                    let p: install::Shared = Default::default();
-                    let (data, disc, job) = (app.root.clone(), PathBuf::from(app.disc_path.trim()), p.clone());
-                    std::thread::spawn(move || lang::convert(data, disc, job));
-                    app.lang_job = Some(p);
-                    app.lang_after = Some(lang::Lang::Jp);
-                }
+            path_row(ui, "Chinese patch (PKG)", "美希命's update PKG for the Japanese release, v1.", &mut app.patch_path, &["pkg", "PKG"], !running);
+            let ok = !running && !app.patch_path.trim().is_empty();
+            if ui.add_enabled(ok, egui::Button::new(RichText::new("Install Chinese").size(15.0))).clicked() {
+                let p: install::Shared = Default::default();
+                let (lay, pkg, job) = (app.lay.clone(), PathBuf::from(app.patch_path.trim()), p.clone());
+                std::thread::spawn(move || chinese::install_job(lay, pkg, job));
+                app.lang_job = Some(p);
+                app.lang_after = Some(lang::Lang::Cn);
             }
-            Some(lang::Lang::En) => {
-                ui.add_space(6.0);
-                ui.label(RichText::new("The game was installed without the translation. Point to the community English \
-                    translation (the same archive the Install page asks for) to add it.").color(TEXT).size(14.0));
-                path_row(ui, "English translation", "The patch archive (.7z or .zip), or its folder with USRDIR and PARAM.SFO.", &mut app.patch_path, &["7z", "zip", "rar"], !running);
-                let ok = !running && !app.patch_path.trim().is_empty();
-                if ui.add_enabled(ok, egui::Button::new(RichText::new("Add the translation").size(15.0))).clicked() {
-                    let p: install::Shared = Default::default();
-                    let (data, patch, job) = (app.root.clone(), PathBuf::from(app.patch_path.trim()), p.clone());
-                    std::thread::spawn(move || lang::add_translation(data, patch, job));
-                    app.lang_job = Some(p);
-                    app.lang_after = Some(lang::Lang::En);
-                }
-            }
-            None => {}
         }
         if let Some(job) = app.lang_job.clone() {
             if let Ok(g) = job.lock() {
@@ -1667,6 +1655,22 @@ fn main() -> eframe::Result {
         let g = p.lock().unwrap();
         for l in &g.log {
             println!("{l}");
+        }
+        std::process::exit(if g.error.is_none() { 0 } else { 1 });
+    }
+    if a.len() == 3 && a[1] == "--add-chinese" {
+        // (Chinese edition) the Language card's install without the window: --add-chinese <美希命's PKG>; then the
+        // game starts in Chinese. Exit 0 = installed. Also written to work/logs/add-chinese.txt.
+        let lay = layout::Layout::detect(find_root());
+        let p: install::Shared = Default::default();
+        chinese::install_job(lay.clone(), PathBuf::from(&a[2]), p.clone());
+        let g = p.lock().unwrap();
+        let text = g.log.join("\n");
+        println!("{text}");
+        let _ = std::fs::create_dir_all(lay.work.join("logs"));
+        let _ = std::fs::write(lay.work.join("logs").join("add-chinese.txt"), &text);
+        if g.error.is_none() {
+            let _ = lang::set(&lay.data, lang::Lang::Cn);
         }
         std::process::exit(if g.error.is_none() { 0 } else { 1 });
     }

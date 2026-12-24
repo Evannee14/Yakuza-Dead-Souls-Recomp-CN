@@ -28,17 +28,20 @@ const PATCH_FILES: &str = include_str!("patch_files.txt");
 pub enum Lang {
     En,
     Jp,
+    /// (Chinese edition) 美希命's Chinese translation, built over the US game (chinese.rs)
+    Cn,
 }
 
 pub fn get(data: &Path) -> Lang {
     match fs::read_to_string(data.join("language.txt")).map(|s| s.trim().to_lowercase()) {
         Ok(s) if s == "jp" || s == "ja" => Lang::Jp,
+        Ok(s) if s == "cn" || s == "zh" => Lang::Cn,
         _ => Lang::En,
     }
 }
 
 pub fn set(data: &Path, l: Lang) -> std::io::Result<()> {
-    fs::write(data.join("language.txt"), if l == Lang::Jp { "jp\n" } else { "en\n" })
+    fs::write(data.join("language.txt"), match l { Lang::Jp => "jp\n", Lang::Cn => "cn\n", Lang::En => "en\n" })
 }
 
 /// translation/: beside the game folder (which game_location.txt may put on another drive).

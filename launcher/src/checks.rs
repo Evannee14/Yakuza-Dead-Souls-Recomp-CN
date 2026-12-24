@@ -67,10 +67,13 @@ pub fn port(lay: &crate::layout::Layout, fps: &str) -> Status {
 
 /// The language the game will be played in, and whether it can be.
 pub fn language(lay: &crate::layout::Layout) -> Status {
-    // (Dead Souls) the US disc is in English: nothing to install or switch
-    let _ = lay;
+    // (Dead Souls) the US disc is in English; the Chinese edition adds 美希命's translation as a layer
     if true {
-        return Status { ok: true, text: "English".into() };
+        return match crate::lang::get(&lay.data) {
+            crate::lang::Lang::Cn if crate::chinese::ready(&lay.data) => Status { ok: true, text: "Chinese (美希命's translation)".into() },
+            crate::lang::Lang::Cn => Status { ok: false, text: "Chinese: the Chinese files are not installed".into() },
+            _ => Status { ok: true, text: "English".into() },
+        };
     }
     use crate::lang::*;
     match get(&lay.data) {
@@ -80,6 +83,7 @@ pub fn language(lay: &crate::layout::Layout) -> Status {
             Status { ok: false, text: "Japanese: the game still has the translation in it".into() }
         }
         Lang::Jp => Status { ok: true, text: "Japanese (original)".into() },
+        Lang::Cn => Status { ok: true, text: "Chinese".into() },
     }
 }
 
