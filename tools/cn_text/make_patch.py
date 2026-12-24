@@ -73,14 +73,11 @@ def string_room(b, o):
     return room
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--eboot", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("tables", nargs="*")
-    a = ap.parse_args()
-    tables = a.tables or sorted(glob.glob(os.path.join(MENUS, "*.txt")))
-    elf = Elf(a.eboot)
+def build(eboot, tables=None):
+    """-> ({guest address: (English bytes, Chinese bytes padded to the same length)}, problems, characters used,
+    lines a later table replaced)"""
+    tables = tables or sorted(glob.glob(os.path.join(MENUS, "*.txt")))
+    elf = Elf(eboot)
     b = elf.b
     lines, bad, used, over = {}, 0, set(), 0
     for t in tables:
@@ -117,11 +114,22 @@ def main():
                 used.update(c for c in zh if not c.isascii())
             orig = b[o:o + room + 1]
             over += va in lines     # a later table replaces an earlier one's line
-            lines[va] = f"{va:08x} {orig.hex()} {(zb + bytes(room + 1 - len(zb))).hex()}"
+            lines[va] = (orig, zb + bytes(room + 1 - len(zb)))
+    return lines, bad, used, over
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--eboot", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("tables", nargs="*")
+    a = ap.parse_args()
+    lines, bad, used, over = build(a.eboot, a.tables)
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write("kenzan-text-patch 1\n")
         f.write("# Yakuza: Dead Souls (BLUS30826) Chinese menus; font and terms: the Chinese patch by 美希命\n")
-        f.write("[EBOOT]\n" + "\n".join(lines[va] for va in sorted(lines)) + "\n")
+        f.write("[EBOOT]\n" + "\n".join(f"{va:08x} {lines[va][0].hex()} {lines[va][1].hex()}" for va in sorted(lines))
+                + "\n")
     print(f"{a.out}: {len(lines)} entries ({over} replaced by a later table), {bad} problems, "
           f"{len(used)} distinct characters")
     unchecked = "".join(sorted(c for c in used if not cnfont.known(c)))
