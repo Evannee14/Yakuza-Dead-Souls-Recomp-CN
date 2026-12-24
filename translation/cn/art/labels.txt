@@ -564,3 +564,42 @@ stroke 3 #1a5a00
 outline 3 #ffffff
 glow 2 #000000 0.8
 scale_x 0.9
+
+# ---- karaoke play: Hold / Rapid pills, Original (key), Key ± ----
+name kp_hold
+size 52 24
+text 长按
+font msyhbd.ttc
+fill #ffffff
+stroke 1 #1a5a90
+
+name kp_rapid
+size 52 24
+text 连打
+font msyhbd.ttc
+fill #ffffff
+stroke 1 #901a5a
+
+name kp_original
+size 70 19
+text 原调
+font msyhbd.ttc
+fill #0a4a80
+align right
+
+name kp_key
+size 64 38
+text 音调
+font msyhbd.ttc
+fill #ffffff
+stroke 3 #000000
+align right
+
+# ---- roulette: One-on-One (JP サシで勝負) ----
+name one_on_one
+size 392 76
+text 单挑决胜
+font msyhbd.ttc
+fill #ffffff #b8f4ff
+stroke 2 #000000
+spacing 4
