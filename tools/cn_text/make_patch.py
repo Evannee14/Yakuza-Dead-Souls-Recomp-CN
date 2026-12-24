@@ -115,7 +115,66 @@ def build(eboot, tables=None):
             orig = b[o:o + room + 1]
             over += va in lines     # a later table replaces an earlier one's line
             lines[va] = (orig, zb + bytes(room + 1 - len(zb)))
+    bad += keywords(elf, lines)
     return lines, bad, used, over
+
+
+KEYWORDS = os.path.join(MENUS, "keywords.tsv")
+
+
+def keywords(elf, lines):
+    """menus/keywords.tsv: strings the code also compares stay English; their Chinese moves into spare room after
+    another of our strings, and the UI pointers listed are pointed at it. Returns the problems."""
+    if not os.path.exists(KEYWORDS):
+        return 0
+    bad = 0
+    b = elf.b
+    pointers = set()
+    # every aligned word of the program that could be a pointer: a host whose middle something points at (a
+    # suffix the linker merged into it) is not used
+    words = set(struct.unpack_from(">%dI" % (len(b) // 4), b))
+    for n, line in enumerate(open(KEYWORDS, encoding="utf-8"), 1):
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        addr, refs = line.split("\t")[:2]
+        va = int(addr, 16)
+        if va not in lines:
+            continue
+        orig, new = lines.pop(va)
+        zh = new.split(b"\0")[0] + b"\0"
+        refs = [int(r, 16) for r in refs.split(",") if r.strip()]
+        if not refs:
+            continue
+        # spare room: the tail after the Chinese of another entry, lowest address first (no pointer moves there)
+        host = None
+        for hv in sorted(lines):
+            if hv in pointers:
+                continue
+            ho, hn = lines[hv]
+            if any(x in words for x in range(hv + 1, hv + len(hn))):
+                continue
+            used = len(hn.rstrip(b"\0")) + 1      # after our Chinese (and any alias already put there)
+            if len(hn) - used >= len(zh):
+                host = hv
+                break
+        if host is None:
+            print(f"keywords.tsv:{n}: no spare room for {addr}")
+            bad += 1
+            continue
+        ho, hn = lines[host]
+        used = len(hn.rstrip(b"\0")) + 1
+        lines[host] = (ho, hn[:used] + zh + hn[used + len(zh):])
+        target = host + used
+        for r in refs:
+            ro = elf.off(r)
+            if struct.unpack_from(">I", b, ro)[0] != va:
+                print(f"keywords.tsv:{n}: {r:08x} does not point at {addr}")
+                bad += 1
+                continue
+            lines[r] = (b[ro:ro + 4], struct.pack(">I", target))
+            pointers.add(r)
+    return bad
 
 
 def main():

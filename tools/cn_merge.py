@@ -207,6 +207,14 @@ def merge_par(us, jp, cn, where, stats):
             else:
                 stats["kept (CN unchanged)"] += 1
             continue
+        if path.lower().endswith("auth.bin"):
+            # cutscene control data: the US file stays (the US release re-exported many cutscenes, with new
+            # node ids the rest of the scene refers to); only its subtitle text becomes the patch's
+            data = merge_auth(us.plain(ju), cn.plain(jc), full, stats)
+            if data != us.plain(ju):
+                us.set_body(ju, data, 0, 0)
+                changed = True
+            continue
         fl, size, _, _ = cn.entries[jc]
         us.set_body(ju, cn.bodies[jc], fl, size)
         stats["taken from CN"] += 1
@@ -217,6 +225,78 @@ def merge_par(us, jp, cn, where, stats):
             if stats["CN entry the US lacks (left out)"] <= 20:
                 print(f"  note: {where}/{path}: the US archive has no such entry, left out", file=sys.stderr)
     return changed
+
+
+# ---- cutscene subtitles (auth.bin) ------------------------------------------------------------------
+# A cutscene's auth.bin holds nodes: a 16-byte id, u32 type, u32 size, ... The subtitle node (type 0x14):
+# id[16], 0x14, size (= 0x10 + count * 0x110), 0, 0, count, 0x10, 0, 0, then `count` records of 0x110 bytes:
+# u32 start frame, u32 end frame, 0, 0, text[0x100] (NUL-ended; a literal \n breaks the line). The US release
+# re-timed many subtitles (and re-exported 22 cutscenes with new node ids, so the patch's Japanese-made files
+# break the camera there). So the US file is kept, and each US record takes the text of the patch's record that
+# overlaps it most in time (at least 30% of the US line); a US line the patch has nothing for (captions and
+# shouts the US added) takes ours from translation/cn/auth_extra.txt, else stays English.
+AUTH_EXTRA = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "translation", "cn",
+                                           "auth_extra.txt"))
+_auth_extra = None
+
+
+def auth_extra():
+    global _auth_extra
+    if _auth_extra is None:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cn_text"))
+        import cnfont
+        _auth_extra = {}
+        for line in open(AUTH_EXTRA, encoding="utf-8"):
+            if line.startswith("#") or not line.strip():
+                continue
+            name, start, text = line.rstrip("\n").split("\t")
+            _auth_extra[(name, int(start))] = cnfont.enc(text)
+    return _auth_extra
+
+
+def auth_subs(b):
+    """[(record offset, start, end)] lists, one per subtitle node"""
+    out = []
+    for o in range(0x10, len(b) - 0x20, 0x10):
+        t, size = struct.unpack_from(">II", b, o)
+        if t != 0x14:
+            continue
+        cnt, hl = struct.unpack_from(">II", b, o + 0x10)
+        if hl == 0x10 and size == 0x10 + cnt * 0x110 and o + 0x20 + cnt * 0x110 <= len(b):
+            out.append([(o + 0x20 + k * 0x110,) + struct.unpack_from(">II", b, o + 0x20 + k * 0x110) for k in range(cnt)])
+    return out
+
+
+def merge_auth(us_b, cn_b, where, stats):
+    us_n, cn_n = auth_subs(us_b), auth_subs(cn_b)
+    if len(us_n) != len(cn_n):
+        print(f"  note: {where}: {len(us_n)} US and {len(cn_n)} CN subtitle nodes, kept the US file", file=sys.stderr)
+        stats["cutscene kept English (no match)"] += 1
+        return us_b
+    name = where.split("/")[-2].split(".")[0].split("_")[0].lower() if "/" in where else ""
+    out = bytearray(us_b)
+    for un, cn in zip(us_n, cn_n):
+        for (r, s, e) in un:
+            best, bo = None, 0
+            for c in cn:
+                ov = min(e, c[2]) - max(s, c[1])
+                if ov > bo:
+                    best, bo = c, ov
+            if best is not None and bo >= 0.3 * max(1, e - s):
+                text = cn_b[best[0] + 0x10:best[0] + 0x110].split(b"\0")[0]
+                stats["subtitles from CN"] += 1
+            elif (name, s) in auth_extra():
+                text = auth_extra()[(name, s)]
+                stats["subtitles ours (US-only lines)"] += 1
+            else:
+                if us_b[r + 0x10]:
+                    stats["subtitles left English"] += 1
+                    print(f"  note: {where}: US line at {s} left English", file=sys.stderr)
+                continue
+            if len(text) > 0xFF:
+                raise ValueError(f"{where}: subtitle at {s} longer than 255 bytes")
+            out[r + 0x10:r + 0x110] = text + bytes(0x100 - len(text))
+    return bytes(out)
 
 
 # ---- STID string tables (data/stage/flag_data/street_name.dat) ------------------------------------

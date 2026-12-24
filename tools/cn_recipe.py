@@ -10,7 +10,8 @@ outcome, as steps over the US and CN files:
 
 - a whole file taken from the CN package ("cn");
 - a PARC archive rebuilt from the US one, entry by entry ("par": each named entry is the CN entry as stored, a nested
-  archive rebuilt the same way, or our art; entries not named stay as in the US archive);
+  archive rebuilt the same way, our art, or pieces of the US and CN entries ("delta", the cutscene subtitles);
+  entries not named stay as in the US archive);
 - a data file put together from pieces of the US and the CN file plus a few literal bytes ("delta": pointers,
   headers, the Chinese of our own tables), about 6 KB of literals in all;
 - a texture with our Chinese art ("art": the operations of translation/cn/art/pieces.txt, labels included as PNG).
@@ -138,7 +139,11 @@ def par_node(o, u, c, where, labels, st):
             ent[path] = {"t": "art", "ops": ops}
             st["art entries"] += 1
             continue
-        raise ValueError(f"{full}: changed, but neither CN, an archive nor art")
+        # an entry put together from the US and CN entries (cutscene subtitles: the US auth.bin, the CN text)
+        ops = delta(ob, [u.plain(ju), c.plain(jc) if jc is not None else b""])
+        ent[path] = {"t": "delta", "ops": ops}
+        st["pieced entries"] += 1
+        st["literal bytes"] += sum(len(x[1]) // 2 for x in ops if x[0] == "l")
     return ent
 
 
@@ -198,6 +203,8 @@ def build_par(node, u, c, where):
             nc = M.nested(c, pc[path]) if c and path in pc else None
             build_par(n["e"], nu, nc, full)
             u.set_body(ju, nu.write(), 0, 0)
+        elif n["t"] == "delta":
+            u.set_body(ju, undelta(n["ops"], [u.plain(ju), c.plain(pc[path]) if c and path in pc else b""]), 0, 0)
         else:
             u.set_body(ju, cn_art.build(full, u.plain(ju), c.plain(pc[path]) if c and path in pc else None, ART), 0, 0)
     return u
