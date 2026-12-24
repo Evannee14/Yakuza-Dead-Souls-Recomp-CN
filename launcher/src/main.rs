@@ -779,8 +779,7 @@ fn home(ui: &mut egui::Ui, app: &mut App) {
 
 /// Home's Language card (Chinese edition): English (the US game) or Chinese (美希命's translation, built once from
 /// their PKG and the installed game, chinese.rs).
-// the Chinese patch's translator and page (credited in README.md)
-const CN_TRANSLATOR_URL: &str = "https://space.bilibili.com/1863789519";
+// the Chinese patch's page (the translator is credited in README.md)
 const CN_PATCH_URL: &str = "https://www.bilibili.com/video/BV1Nu4T6eEWs/";
 
 fn language_card(ui: &mut egui::Ui, app: &mut App) {
@@ -805,10 +804,7 @@ fn language_card(ui: &mut egui::Ui, app: &mut App) {
         });
         ui.label(RichText::new("Chinese translation by 美希命 (text, font and art), used with their permission. Your saves \
             work in both languages.").color(MUTED).size(13.5));
-        ui.horizontal(|ui| {
-            ui.hyperlink_to(RichText::new("乖僻老登美希命初见中 (bilibili)").size(13.0), CN_TRANSLATOR_URL);
-            ui.hyperlink_to(RichText::new("patch page").size(13.0), CN_PATCH_URL);
-        });
+        ui.hyperlink_to(RichText::new("Get the Chinese patch from the translator's page →").size(14.0), CN_PATCH_URL);
         if app.lang_ask == Some(lang::Lang::Cn) || (cn_ready && cur == lang::Lang::Cn) {
             ui.add_space(6.0);
             if !cn_ready || app.lang_ask == Some(lang::Lang::Cn) {
@@ -821,7 +817,6 @@ fn language_card(ui: &mut egui::Ui, app: &mut App) {
                     the game), point to the PKG.").color(MUTED).size(13.5));
             }
             path_row(ui, "Chinese patch (PKG)", "美希命's update PKG for the Japanese release, v1.", &mut app.patch_path, &["pkg", "PKG"], !running);
-            ui.hyperlink_to(RichText::new("Get the Chinese patch from the translator's page →").size(14.0), CN_PATCH_URL);
             let ok = !running && !app.patch_path.trim().is_empty();
             if ui.add_enabled(ok, egui::Button::new(RichText::new("Install Chinese").size(15.0))).clicked() {
                 let p: install::Shared = Default::default();
