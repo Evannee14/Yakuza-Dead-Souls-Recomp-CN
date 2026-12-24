@@ -71,6 +71,7 @@ pub fn language(lay: &crate::layout::Layout) -> Status {
     if true {
         return match crate::lang::get(&lay.data) {
             crate::lang::Lang::Cn if crate::chinese::ready(&lay.data) => Status { ok: true, text: "Chinese".into() },
+            crate::lang::Lang::Cn if crate::chinese::stale(&lay.data) => Status { ok: false, text: "Chinese: this version needs the Chinese files built again".into() },
             crate::lang::Lang::Cn => Status { ok: false, text: "Chinese: the Chinese files are not installed".into() },
             _ => Status { ok: true, text: "English".into() },
         };

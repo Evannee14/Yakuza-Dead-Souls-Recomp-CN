@@ -808,7 +808,8 @@ fn language_card(ui: &mut egui::Ui, app: &mut App) {
         ui.label(RichText::new("Chinese translation by 美希命 (text, font and art), used with their permission. Your saves \
             work in both languages.").color(MUTED).size(13.5));
         ui.hyperlink_to(RichText::new("Get the Chinese patch from the translator's page →").size(14.0), CN_PATCH_URL);
-        if app.lang_ask == Some(lang::Lang::Cn) || (cn_ready && cur == lang::Lang::Cn) {
+        // the PKG field: when asked, when Chinese is on (to build again), and when its files are out of date
+        if app.lang_ask == Some(lang::Lang::Cn) || cur == lang::Lang::Cn {
             ui.add_space(6.0);
             if !cn_ready || app.lang_ask == Some(lang::Lang::Cn) {
                 ui.label(RichText::new("Chinese is 美希命's translation of the Japanese release, carried over to the US game. \
@@ -1646,6 +1647,7 @@ fn play_direct() -> Option<String> {
 fn main() -> eframe::Result {
     // headless helpers: --unfself <in> <out>, --install <disc> <patch> (tests and scripts)
     let a: Vec<String> = std::env::args().collect();
+    chinese::note_recipe(&layout::Layout::detect(find_root()));
     if a.len() == 4 && a[1] == "--unfself" {
         let d = std::fs::read(&a[2]).expect("read");
         match install::unfself(&d) {

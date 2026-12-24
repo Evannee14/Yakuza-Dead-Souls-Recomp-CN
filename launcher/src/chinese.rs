@@ -1192,8 +1192,32 @@ pub fn dir(data: &Path) -> PathBuf {
     g.parent().map(|p| p.join("translation-cn")).unwrap_or_else(|| data.join("translation-cn"))
 }
 
+/// The SHA-1 of the recipe this launcher carries (note_recipe, at start): Chinese files built from another recipe
+/// (an update brought a new one) are out of date and are built again.
+static RECIPE_SHA: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub fn note_recipe(lay: &crate::layout::Layout) {
+    if let Ok(b) = fs::read(recipe_path(lay)) {
+        let _ = RECIPE_SHA.set(sha1(&b));
+    }
+}
+
+fn built_with(data: &Path) -> Option<String> {
+    let t = fs::read_to_string(dir(data).join(DONE)).ok()?;
+    Some(t.lines().find_map(|l| l.strip_prefix("recipe ")).unwrap_or("").to_string())
+}
+
 pub fn ready(data: &Path) -> bool {
-    dir(data).join(DONE).is_file()
+    match (built_with(data), RECIPE_SHA.get()) {
+        (None, _) => false,
+        (Some(b), Some(want)) => &b == want,
+        (Some(_), None) => true,
+    }
+}
+
+/// built, but from another recipe than this launcher's
+pub fn stale(data: &Path) -> bool {
+    built_with(data).is_some() && !ready(data)
 }
 
 /// install() on a thread: the job's progress and log, as the other install steps
@@ -1228,7 +1252,12 @@ pub fn install(lay: &crate::layout::Layout, pkg: &Path, p: &Shared) -> Result<St
     if free < 1_500_000_000 {
         return Err(format!("not enough space: {:.1} GB free, about 1.5 GB needed", free as f64 / 1e9));
     }
-    build(&recipe, &usr, pkg, &eboot, &base, p)
+    let msg = build(&recipe, &usr, pkg, &eboot, &base, p)?;
+    // which recipe built these files (ready)
+    let sha = sha1(&fs::read(recipe_path(lay)).map_err(err)?);
+    let mut f = fs::OpenOptions::new().append(true).open(base.join(DONE)).map_err(err)?;
+    writeln!(f, "recipe {sha}").map_err(err)?;
+    Ok(msg)
 }
 
 #[cfg(test)]
