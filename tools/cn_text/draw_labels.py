@@ -20,6 +20,8 @@ labels.txt, one label per block of `key value` lines, blocks separated by a blan
     rough    0.25                   ink speckle: share of pixels knocked out of text and frame (optional)
     spacing  4                      extra pixels between characters (optional)
     scale_x  0.8                    squeeze the text horizontally (optional)
+    align    left                   left in the box instead of centred (optional)
+    blur     2.5                    blur the whole label (a flash or glow copy of a word; optional)
 """
 import argparse
 import os
@@ -144,7 +146,10 @@ def render(spec):
     if rot:
         out = out.rotate(rot, resample=Image.BICUBIC, expand=True)
     box = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    box.alpha_composite(out, ((W - out.width) // 2, (H - out.height) // 2))
+    x = 0 if spec.get("align") == "left" else (W - out.width) // 2
+    box.alpha_composite(out, (x, (H - out.height) // 2))
+    if "blur" in spec:
+        box = box.filter(ImageFilter.GaussianBlur(float(spec["blur"])))
     return box
 
 

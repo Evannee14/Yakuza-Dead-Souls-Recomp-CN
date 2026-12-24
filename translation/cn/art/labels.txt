@@ -46,3 +46,112 @@ frame 3 #b80c0c
 rough 0.22
 rotate 14
 spacing 2
+
+# ---- gambling tiles: one white glyph on the tile (erase + over); 美希命's terms: 庄家/闲家, 平局 ----
+name tile_zhuang
+size 34 34
+text 庄
+font msyhbd.ttc
+fill #ffffff
+glow 2 #000000 1.2
+
+name tile_xian
+size 34 34
+text 闲
+font msyhbd.ttc
+fill #ffffff
+glow 2 #000000 1.2
+
+name tile_sheng
+size 34 34
+text 胜
+font msyhbd.ttc
+fill #ffffff
+glow 2 #000000 1.2
+
+name tile_fu
+size 34 34
+text 负
+font msyhbd.ttc
+fill #ffffff
+glow 2 #000000 1.2
+
+name tile_ping
+size 34 34
+text 平
+font msyhbd.ttc
+fill #ffffff
+glow 2 #000000 1.2
+
+name small_ding
+size 24 16
+text 丁
+font NotoSerifSC-VF.ttf
+weight 900
+fill #10202a
+
+name small_ban
+size 24 16
+text 半
+font NotoSerifSC-VF.ttf
+weight 900
+fill #2a2400
+
+name coin_zhuang
+size 34 34
+text 庄
+font NotoSerifSC-VF.ttf
+weight 900
+fill #10300a
+
+name total
+size 66 30
+text 合计
+font NotoSerifSC-VF.ttf
+weight 700
+fill #ffffff #c8c8c8
+glow 2 #000000 1.2
+spacing 3
+
+# ---- shogi: dark words on the silver bars (美希命: 悔棋, 剩余时间) ----
+name take_back
+size 130 20
+text 悔棋
+font NotoSerifSC-VF.ttf
+weight 700
+fill #141414
+align left
+spacing 2
+
+name time_limit
+size 137 24
+text 剩余时间
+font NotoSerifSC-VF.ttf
+weight 700
+fill #141414
+align left
+
+# ---- table tennis ----
+name rally
+size 125 32
+text 回合
+font NotoSerifSC-VF.ttf
+weight 900
+fill #fffbe0 #e8b040
+stroke 1 #302000
+spacing 4
+
+name heat_gauge
+size 115 24
+text 热血槽
+font msyhbd.ttc
+fill #ffffff
+glow 2 #000000 1.0
+
+name heat_gauge_blur
+size 115 24
+text 热血槽
+font msyhbd.ttc
+fill #ffffff
+glow 2 #ffffff 1.5
+blur 1.1

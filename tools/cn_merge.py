@@ -198,8 +198,8 @@ def merge_par(us, jp, cn, where, stats):
             continue
         if same or art:
             # our own Chinese art drawn into the US texture (translation/cn/art/pieces.txt, `image` lines);
-            # the patch's own texture is passed for `piece` lines when it changed one
-            data = cn_art.build(full, us.plain(ju), None if same else cn.plain(jc), ART)
+            # `piece` lines take from the patch's texture (the JP one where the patch left it alone)
+            data = cn_art.build(full, us.plain(ju), cn.plain(jc), ART)
             if data is not None:
                 us.set_body(ju, data, 0, 0)
                 stats["drawn in Chinese (our art)"] += 1

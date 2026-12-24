@@ -25,6 +25,12 @@ sections may match one file; they apply in order); then
     image  name  x0 y0 x1 y1             our own Chinese label (translation/cn/art/labels/<name>.png, drawn by
                                           tools/cn_text/draw_labels.py at the rectangle's size) into the US
                                           rectangle, which is cleared first
+    over   name  x0 y0 x1 y1             the same without clearing (a glyph on a tile or button)
+    erase  x0 y0 x1 y1  light|dark T [g] [h|v|hv]
+                                          take the letters off a tile: pixels lighter (darker) than luminance T,
+                                          and their neighbours g pixels round (default 1), are filled in from the
+                                          rest of the rectangle, interpolated along rows (h), columns (v) or both
+                                          (hv, default), so the tile stays
 Rectangles are x0 y0 x1 y1, x1/y1 exclusive, in pixels of the top mip level. # starts a comment.
 A `file:` glob may name a file inside an archive: `data/2d/cse.par/pjz_chase.par/2d_jm_chase.dds`
 (cn_merge.py applies it while it rebuilds the archive).
@@ -248,15 +254,62 @@ def read_png(path):
     return w, h, rows
 
 
-def image(us, name, d):
+def erase(us, r, mode, t, grow=1, way="hv"):
+    x0, y0, x1, y1 = r
+    w, h = x1 - x0, y1 - y0
+    px = [[us.get(x0 + i, y0 + j) for i in range(w)] for j in range(h)]
+    lum = lambda p: .3 * p[0] + .59 * p[1] + .11 * p[2]
+    m = [[(lum(p) > t if mode == "light" else lum(p) < t) and p[3] > 32 for p in row] for row in px]
+    g = grow
+    m = [[any(m[jj][ii] for jj in range(max(0, j - g), min(h, j + g + 1)) for ii in range(max(0, i - g), min(w, i + g + 1)))
+          for i in range(w)] for j in range(h)]
+
+    def fill(line, mask):
+        """values for the masked places of one line, interpolated between the nearest clear ones"""
+        out, n = {}, len(line)
+        i = 0
+        while i < n:
+            if not mask[i]:
+                i += 1
+                continue
+            k = i
+            while k < n and mask[k]:
+                k += 1
+            a = line[i - 1] if i > 0 else None
+            b = line[k] if k < n else None
+            for q in range(i, k):
+                if a and b:
+                    f = (q - i + 1) / (k - i + 1)
+                    out[q] = [a[c] + (b[c] - a[c]) * f for c in range(4)]
+                elif a or b:
+                    out[q] = list(a or b)
+            i = k
+        return out
+
+    hv = [fill(px[j], m[j]) if "h" in way else {} for j in range(h)]
+    vv = [fill([px[j][i] for j in range(h)], [m[j][i] for j in range(h)]) if "v" in way else {} for i in range(w)]
+    for j in range(h):
+        for i in range(w):
+            if m[j][i]:
+                c = [v for v in (hv[j].get(i), vv[i].get(j)) if v]
+                if c:
+                    us.put(x0 + i, y0 + j, [int(sum(v[k] for v in c) / len(c) + .5) for k in range(4)])
+
+
+def image(us, name, d, keep=False):
     w, h, rows = read_png(os.path.join(LABELS, name + ".png"))
-    clear(us, d)
+    if not keep:
+        clear(us, d)
     x0 = d[0] + (d[2] - d[0] - w) // 2
     y0 = d[1] + (d[3] - d[1] - h) // 2
     for j in range(h):
         for i in range(w):
-            if rows[j][i][3] and 0 <= x0 + i < us.w and 0 <= y0 + j < us.h:
-                us.put(x0 + i, y0 + j, rows[j][i])
+            p = rows[j][i]
+            if p[3] and 0 <= x0 + i < us.w and 0 <= y0 + j < us.h:
+                if keep and p[3] < 255:  # blend over what is there
+                    q, a = us.get(x0 + i, y0 + j), p[3] / 255
+                    p = [int(p[c] * a + q[c] * (1 - a) + .5) for c in range(3)] + [max(p[3], q[3])]
+                us.put(x0 + i, y0 + j, p)
 
 
 def read_table(path):
@@ -271,8 +324,11 @@ def read_table(path):
             sections.append(cur)
         elif w[0] == "clear" and cur and len(w) == 5:
             cur[1].append(("clear", tuple(map(int, w[1:5])), None, None))
-        elif w[0] == "image" and cur and len(w) == 6:
-            cur[1].append(("image", w[1], tuple(map(int, w[2:6])), None))
+        elif w[0] in ("image", "over") and cur and len(w) == 6:
+            cur[1].append((w[0], w[1], tuple(map(int, w[2:6])), None))
+        elif w[0] == "erase" and cur and 7 <= len(w) <= 9 and w[5] in ("light", "dark"):
+            cur[1].append(("erase", tuple(map(int, w[1:5])), w[5],
+                           (float(w[6]), int(w[7]) if len(w) > 7 else 1, w[8] if len(w) > 8 else "hv")))
         elif w[0] == "glow" and cur and len(w) == 9:
             cur[1].append(("glow", tuple(map(int, w[1:5])), tuple(map(int, w[5:9])), None))
         elif w[0] == "piece" and cur and len(w) in (9, 10):
@@ -316,6 +372,10 @@ def build(rel, us_b, cn_b, table=TABLE):
             glow(us, a, b)
         elif kind == "image":
             image(us, a, b)
+        elif kind == "over":
+            image(us, a, b, keep=True)
+        elif kind == "erase":
+            erase(us, a, b, *how)
         else:
             piece(us, cn, a, b, how)
     us.flush()
