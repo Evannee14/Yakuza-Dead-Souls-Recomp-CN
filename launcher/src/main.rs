@@ -817,7 +817,7 @@ fn language_card(ui: &mut egui::Ui, app: &mut App) {
                 ui.label(RichText::new("To build the Chinese files again (another copy of the patch, or after reinstalling \
                     the game), point to the PKG.").color(MUTED).size(13.5));
             }
-            path_row(ui, "Chinese patch (PKG)", "美希命's update PKG for the Japanese release, v1.", &mut app.patch_path, &["pkg", "PKG"], !running);
+            path_row(ui, "Chinese patch (PKG)", "美希命's Chinese patch v2 for the Japanese release.", &mut app.patch_path, &["pkg", "PKG"], !running);
             let ok = !running && !app.patch_path.trim().is_empty();
             if ui.add_enabled(ok, egui::Button::new(RichText::new("Install Chinese").size(15.0))).clicked() {
                 let p: install::Shared = Default::default();
