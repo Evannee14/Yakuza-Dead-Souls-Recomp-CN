@@ -34,6 +34,73 @@ static int load_ls(const char* path, uint8_t* ls)
     return 1;
 }
 
+/* ---- GS_AB=1: the six types of the task's own code (7 9 10 11 17 127) checked against their native C on the
+ * same state: the task's code runs (A), its guest writes and local store are kept, everything is put back,
+ * the native C runs (B) from the same state, and A's and B's final guest bytes and local store must be equal.
+ * A's result then stands, so the next command starts from the task's own state. */
+static int ab_type(int t) { return (t == 3 && getenv("GS_AB3")) || t == 7 || t == 9 || t == 10 || t == 11 || t == 17 || t == 127; }
+static gs_wlog s_A;
+static uint8_t s_L0[256 * 1024], s_LA[256 * 1024];
+typedef struct { uint32_t ea; uint8_t a, b, ha, hb, orig; } abyte;
+static abyte* s_map; static uint32_t s_mapcap;
+static abyte* ab_slot(uint32_t ea)
+{
+    for (uint32_t i = (ea * 2654435761u) & (s_mapcap - 1);; i = (i + 1) & (s_mapcap - 1))
+        if (!s_map[i].ha && !s_map[i].hb && !s_map[i].orig && s_map[i].ea == 0xFFFFFFFFu) { s_map[i].ea = ea; return &s_map[i]; }
+        else if (s_map[i].ea == ea) return &s_map[i];
+}
+static long ab_n[256], ab_ok[256], ab_shown[256];
+/* not compared: the stack below r1 (spills), the harness's command copy (0x33F00), and a worker's own record
+ * -- the 12 workers at 0xBDD0 (and the one at 0 the harness's empty free stack hands out), their 2 KB
+ * buffers at 0x38B80: a finished worker's leftovers, overwritten by the next command that takes it */
+static int ab_skip(uint32_t a)
+{
+    return (a >= 0xBD70u && a < 0xBD74u) /* the oldest running worker (pool +0xE0 head copy): bookkeeping */ || (a >= 0xBDD0u && a < 0xBDD0u + 12u * 0x80u) || (a >= 0x33F00u && a < 0x33F20u) || a >= 0x38B80u
+        /* the task's 12 DMA slot records (P+0xB0 = 0x38800): the addresses and sizes of its last transfers */
+        || (a >= 0x38800u && a < 0x38B00u);
+}
+static void ab_compare(int ty, const uint8_t* cmd, const gs_wlog* A, const gs_wlog* B, const uint8_t* LA, const uint8_t* LB)
+{
+    uint32_t want = 1024; for (uint32_t i = 0; i < A->nrec; i++) want += A->rec[i].n; for (uint32_t i = 0; i < B->nrec; i++) want += B->rec[i].n;
+    uint32_t cap = 1; while (cap < want * 2) cap <<= 1;
+    if (cap > s_mapcap) { free(s_map); s_map = malloc(sizeof *s_map * cap); s_mapcap = cap; }
+    for (uint32_t i = 0; i < s_mapcap; i++) { s_map[i].ea = 0xFFFFFFFFu; s_map[i].ha = s_map[i].hb = s_map[i].orig = 0; }
+    uint32_t* eas = malloc(4 * want); uint32_t ne = 0;
+    for (int side = 0; side < 2; side++) {
+        const gs_wlog* L = side ? B : A;
+        for (uint32_t i = 0; i < L->nrec; i++)
+            for (uint32_t j = 0; j < L->rec[i].n; j++) {
+                abyte* x = ab_slot(L->rec[i].ea + j);
+                const uint8_t old = L->b[L->rec[i].off + j], nw = L->b[L->rec[i].off + L->rec[i].n + j];
+                if (!x->orig) { x->orig = 1; x->a = x->b = old; eas[ne++] = L->rec[i].ea + j; }
+                if (side) { x->b = nw; x->hb = 1; } else { x->a = nw; x->ha = 1; }
+            }
+    }
+    int bad = 0; uint32_t bea = 0; uint8_t ba = 0, bb = 0;
+    for (uint32_t i = 0; i < ne; i++) { abyte* x = ab_slot(eas[i]); if (x->a != x->b) { if (!bad++) { bea = eas[i]; ba = x->a; bb = x->b; } } }
+    uint32_t lsd = 0, l0 = 0, l1 = 0;
+    for (uint32_t a = 0; a < 0x3E000u; a++) if (LA[a] != LB[a] && !ab_skip(a)) { if (!lsd++) l0 = a; l1 = a; }
+    ab_n[ty]++;
+    if (!bad && !lsd && !A->overflow && !B->overflow) ab_ok[ty]++;
+    else if (ab_shown[ty]++ < 4) {
+        printf("AB type %d differs: guest %d bytes (first %08X: task %02X native %02X; task wrote %u runs, native %u), "
+               "local store %u bytes in %05X..%05X%s; cmd", ty, bad, bea, ba, bb, A->nrec, B->nrec, lsd, l0, l1,
+               A->overflow || B->overflow ? " [log overflow]" : "");
+        for (int i = 0; i < 32; i += 4) printf(" %02X%02X%02X%02X", cmd[i], cmd[i + 1], cmd[i + 2], cmd[i + 3]);
+        printf("\n");
+        printf("     local store ranges:");
+        int nr = 0;
+        for (uint32_t a = 0; a < 0x3E000u && nr < 16; a++) if (LA[a] != LB[a] && !ab_skip(a)) {
+            uint32_t e = a; while (e + 1 < 0x3E000u && (LA[e + 1] != LB[e + 1] || (e + 2 < 0x3E000u && LA[e + 2] != LB[e + 2]))) e++;
+            printf(" %05X..%05X(task", a, e); for (uint32_t q = a & ~3u; q <= e && q < (a & ~3u) + 16; q++) printf("%s%02X", q % 4 ? "" : " ", LA[q]);
+            printf(" / native"); for (uint32_t q = a & ~3u; q <= e && q < (a & ~3u) + 16; q++) printf("%s%02X", q % 4 ? "" : " ", LB[q]);
+            printf(")"); nr++; a = e;
+        }
+        printf("\n");
+    }
+    free(eas);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: hle_test <spu_0003 elf> <oracle.bin> [type]\n"); return 2; }
@@ -76,7 +143,57 @@ int main(int argc, char** argv)
     }
     gs_hle h;
     if (!gs_hle_init(&h, mem, image)) return 2;
+    g_gs_t3_leaves = getenv("GS_T3_LEAVES") != NULL;   /* type 3 by the translated leaves (the old way) */
     long n[256] = {0}, handled[256] = {0}, pass[256] = {0}; int shown[256] = {0};
+    /* GS_T3_FUZZ=<n> [seed GS_T3_SEED]: n random type 3 commands -- every flag, both leaves, random times and
+     * animation blocks -- each by the task's own code (A) and by the C (B) from the same state, compared as GS_AB */
+    if (getenv("GS_T3_FUZZ")) {
+        const long nf = atol(getenv("GS_T3_FUZZ"));
+        uint32_t rs = getenv("GS_T3_SEED") ? (uint32_t)atol(getenv("GS_T3_SEED")) : 1u;
+        #define RND() (rs = rs * 1103515245u + 12345u, rs >> 4 ^ rs << 9)
+        const uint32_t OUT = 0x40500000u, CB = 0x40600000u, DB = 0x40601000u;
+        union { float f; uint32_t u; } cv;
+        for (long it = 0; it < nf; it++) {
+            uint8_t cmd[32]; uint32_t w[8];
+            const float scales[] = { 0.0f, 0.01f, 0.25f, 1.0f, 3.0f, 30.0f, 700.0f };
+            w[0] = 3; w[1] = OUT + 16u * (RND() % 64u) + 4u * (RND() % 4u);
+            w[2] = RND() % 3u ? 0 : CB + 128u * (RND() % 8u);
+            cv.f = (float)((int)(RND() % 200001u) - 50000) * scales[RND() % 7u] * 0.001f; w[3] = cv.u;
+            if (RND() % 16u == 0) w[3] = RND();   /* any bits */
+            w[4] = DB + 128u * (RND() % 8u);
+            w[5] = RND() % 4u ? RND() & 0x17Fu : RND();
+            w[6] = RND() % 4u ? RND() & 0x7Fu : RND();
+            w[7] = RND() & 1u;
+            for (int i = 0; i < 8; i++) for (int b = 0; b < 4; b++) cmd[4 * i + b] = (uint8_t)(w[i] >> (24 - 8 * b));
+            for (uint32_t a = 0; a < 1024; a += 4) {        /* the blocks: small integers, fractions, signs, zeros */
+                const uint32_t k = RND() % 8u;
+                cv.f = k == 0 ? 0.0f : k == 1 ? (float)(1 + RND() % 8u) : k == 2 ? (float)(int)(RND() % 33u - 16) * 0.125f
+                     : (float)((int)(RND() % 20001u) - 10000) * scales[RND() % 7u] * 0.0001f;
+                const uint32_t v = RND() % 64u ? cv.u : RND();
+                for (int b = 0; b < 4; b++) { mem[DB + a + b] = (uint8_t)(v >> (24 - 8 * b)); mem[CB + a + b] = (uint8_t)(RND()); }
+            }
+            memcpy(s_L0, h.ls, sizeof s_L0);
+            static gs_state st0, stA; st0 = *h.st;
+            g_gs_wlog.nrec = g_gs_wlog.nb = 0; g_gs_wlog.overflow = 0; g_gs_wlog.on = 1;
+            g_gs_force_generic = 1; gs_hle_cmd(&h, cmd); g_gs_force_generic = 0;
+            s_A.nrec = g_gs_wlog.nrec; s_A.nb = g_gs_wlog.nb; s_A.overflow = g_gs_wlog.overflow;
+            memcpy(s_A.rec, g_gs_wlog.rec, sizeof s_A.rec[0] * g_gs_wlog.nrec); memcpy(s_A.b, g_gs_wlog.b, g_gs_wlog.nb);
+            memcpy(s_LA, h.ls, sizeof s_LA); stA = *h.st;
+            gs_wlog_undo(&h); memcpy(h.ls, s_L0, sizeof s_L0); *h.st = st0;
+            g_gs_wlog.nrec = g_gs_wlog.nb = 0; g_gs_wlog.overflow = 0;
+            gs_hle_cmd(&h, cmd);
+            g_gs_wlog.on = 0;
+            gs_state_to_ls_cmd(h.st, h.ls);
+            ab_compare(3, cmd, &s_A, &g_gs_wlog, s_LA, h.ls);
+            gs_wlog_undo(&h); memcpy(h.ls, s_LA, sizeof s_LA); *h.st = stA; gs_wlog_redo(&h, &s_A);
+            if (gs_hle_workers(&h)) gs_hle_drain(&h);
+        }
+        extern unsigned long g_gs_t3_paths[9];
+        printf("fuzz: %ld type 3 commands, %ld equal; paths (07D68, 080D0, scroll, grid, waves, lane64 wave, lane64 1.0, lane256, none):", ab_n[3], ab_ok[3]);
+        for (int k = 0; k < 9; k++) printf(" %lu", g_gs_t3_paths[k]);
+        printf("\n");
+        return ab_n[3] == ab_ok[3] ? 0 : 1;
+    }
     /* index the stream: reads (time, offset) and commands (time, offset) */
     typedef struct { uint64_t t; long o; } rec;
     rec* gets = malloc(sizeof(rec) * (size_t)(sz / 24 + 1)); rec* cmds = malloc(sizeof(rec) * (size_t)(sz / 52 + 1));
@@ -115,6 +232,29 @@ int main(int argc, char** argv)
         }
         const int ty = cmd[3] | (cmd[0] | cmd[1] | cmd[2] ? 255 : 0);
         n[ty & 255]++;
+        static int ab = -1; if (ab < 0) ab = getenv("GS_AB") ? 1 : 0;
+        if (ab && ab_type(ty)) {
+            static long left_running;
+            if (gs_hle_drain(&h)) left_running++;
+            memcpy(s_L0, h.ls, sizeof s_L0);
+            static gs_state st0, stA; st0 = *h.st;   /* the state (plain variables) too */
+            g_gs_wlog.nrec = g_gs_wlog.nb = 0; g_gs_wlog.overflow = 0; g_gs_wlog.on = 1;
+            g_gs_force_generic = 1; gs_hle_cmd(&h, cmd); g_gs_force_generic = 0;
+            s_A.nrec = g_gs_wlog.nrec; s_A.nb = g_gs_wlog.nb; s_A.overflow = g_gs_wlog.overflow;
+            memcpy(s_A.rec, g_gs_wlog.rec, sizeof s_A.rec[0] * g_gs_wlog.nrec); memcpy(s_A.b, g_gs_wlog.b, g_gs_wlog.nb);
+            memcpy(s_LA, h.ls, sizeof s_LA); stA = *h.st;
+            gs_wlog_undo(&h); memcpy(h.ls, s_L0, sizeof s_L0); *h.st = st0;
+            g_gs_wlog.nrec = g_gs_wlog.nb = 0; g_gs_wlog.overflow = 0;
+            struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
+            gs_hle_cmd(&h, cmd);
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            hle_ns[ty & 255] += (t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec);
+            g_gs_wlog.on = 0;
+            gs_state_to_ls_cmd(h.st, h.ls);   /* the native side's state where the task keeps it, to compare */
+            ab_compare(ty, cmd, &s_A, &g_gs_wlog, s_LA, h.ls);
+            gs_wlog_undo(&h); memcpy(h.ls, s_LA, sizeof s_LA); *h.st = stA; gs_wlog_redo(&h, &s_A);   /* the task's result stands */
+            continue;
+        }
         if (only >= 0 && ty != only) { gs_hle_cmd(&h, cmd); continue; }   /* state only */
         for (uint32_t i = ng; i < k; i++) memset(mem + bl[i].ea, 0xCD, bl[i].n);
         struct timespec ta, tb; clock_gettime(CLOCK_MONOTONIC, &ta);
@@ -182,6 +322,13 @@ int main(int argc, char** argv)
         }
     }
     if (atexit_hist_ptr) { printf("failures by sixteenth of the trace:"); for (int i = 0; i < 16; i++) printf(" %ld", atexit_hist_ptr[i]); printf("\n"); }
+    { extern unsigned long g_gs_t3_paths[9]; printf("type 3 paths (07D68, 080D0, scroll, grid, waves, lane64 wave, lane64 1.0, lane256, none):");
+      for (int k = 0; k < 9; k++) printf(" %lu", g_gs_t3_paths[k]); printf("\n"); }
+    if (getenv("GS_AB")) {
+        printf("A/B (task's code vs native, same state):\n");
+        for (int t = 0; t < 256; t++) if (ab_n[t]) printf("  type %3d: %5ld commands, %5ld equal%s   %.2f us/command native\n", t, ab_n[t], ab_ok[t],
+                                                         ab_ok[t] == ab_n[t] ? "  OK" : "", hle_ns[t] / 1e3 / ab_n[t]);
+    }
     printf("type   commands  handled  passed\n");
     for (int t = 0; t < 256; t++)
         if (n[t]) printf("%4d %10ld %8ld %7ld%s   %.2f us/command\n", t, n[t], handled[t], pass[t], handled[t] && pass[t] == handled[t] ? "  OK" : "    ",

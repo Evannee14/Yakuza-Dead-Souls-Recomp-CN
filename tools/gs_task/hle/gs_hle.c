@@ -16,11 +16,9 @@ int gs_leaf_07D68(spu_context* ctx);
 /* the task's caches of the last vertex constants it sent (0xC550..0xC580: 0x50..0x53; 0xC590, 0xC5A0: the
  * texture-animation leaves'): FLT_MAX forces the next value out (0x05578 at start, 0x054A0 on command 128,
  * 0x08970 -- command 17 -- for the leaves' two) */
-static void reset_caches(gs_hle* h, uint32_t lo, uint32_t hi)
+static void reset_caches(gs_hle* h, uint32_t first, uint32_t n)   /* k50[first .. first + n - 1] */
 {
-    for (uint32_t a = lo; a <= hi; a += 4) {
-        h->ls[a] = 0x7F; h->ls[a + 1] = 0x7F; h->ls[a + 2] = 0xFF; h->ls[a + 3] = 0xFF;
-    }
+    for (uint32_t i = first; i < first + n; i++) for (int k = 0; k < 4; k++) h->st->k50[i][k] = 0x7F7FFFFFu;
 }
 
 #ifndef GS_HLE_ENGINE
@@ -34,7 +32,10 @@ int gs_hle_init(gs_hle* h, uint8_t* mem, const uint8_t* ls_image)
     h->ls = SPU_LS_BASE(h->sctx);              /* what the translated code reads (ls_store with SPU_LS_FASTPATH) */
     h->sctx->ls = h->sctx->ls_store;
     memcpy(h->ls, ls_image, SPU_LS_SIZE);
-    reset_caches(h, 0xC550u, 0xC5ACu);
+    h->st = (gs_state*)calloc(1, sizeof(gs_state));
+    if (!h->st) return 0;
+    gs_state_from_ls(h->st, h->ls);
+    reset_caches(h, 0, 6);
     return 1;
 }
 
@@ -55,6 +56,29 @@ static inline void sls32(gs_hle* h, uint32_t a, uint32_t v)
  * The DMA functions' arguments: r3 pool, r4 slot, r5 local store, r6 guest address, r7 size. */
 #define RG(c, n) ((c)->gpr[n]._u32[0])
 #ifndef GS_HLE_ENGINE
+/* the A/B test's write log (hle_test GS_AB): every guest write, its old and new bytes */
+gs_wlog g_gs_wlog;
+static void gw(gs_hle* h, uint32_t ea, const void* src, uint32_t n)
+{
+    gs_wlog* L = &g_gs_wlog;
+    if (L->on && n) {
+        if (L->nrec < GS_WLOG_RECS && L->nb + 2u * n <= GS_WLOG_BYTES) {
+            L->rec[L->nrec].ea = ea; L->rec[L->nrec].n = n; L->rec[L->nrec].off = L->nb;
+            memcpy(L->b + L->nb, h->mem + ea, n); memcpy(L->b + L->nb + n, src, n);
+            L->nb += 2u * n; L->nrec++;
+        } else L->overflow = 1;
+    }
+    memmove(h->mem + ea, src, n);
+}
+void gs_wlog_undo(gs_hle* h)
+{
+    gs_wlog* L = &g_gs_wlog;
+    for (uint32_t i = L->nrec; i-- > 0; ) memcpy(h->mem + L->rec[i].ea, L->b + L->rec[i].off, L->rec[i].n);
+}
+void gs_wlog_redo(gs_hle* h, const gs_wlog* L)
+{
+    for (uint32_t i = 0; i < L->nrec; i++) memcpy(h->mem + L->rec[i].ea, L->b + L->rec[i].off + L->rec[i].n, L->rec[i].n);
+}
 static inline void slot_done(gs_hle* h, uint32_t slot) { if (slot) sls32(h, slot, 3); }
 void gsh_nop(spu_context* c) { (void)c; }
 void gsh_get(spu_context* c)
@@ -68,7 +92,7 @@ void gsh_put(spu_context* c)
     gs_hle* h = s_hook_h;
     static int dbg = -1; if (dbg < 0) dbg = getenv("GS_HLE_DBG") ? 40 : 0;
     if (dbg) { dbg--; fprintf(stderr, "   put lsa %05X ea %08X size %X slot %05X\n", RG(c, 5), RG(c, 6), RG(c, 7), RG(c, 4)); }
-    memcpy(h->mem + RG(c, 6), h->ls + (RG(c, 5) & 0x3FFFFu), RG(c, 7));
+    gw(h, RG(c, 6), h->ls + (RG(c, 5) & 0x3FFFFu), RG(c, 7));
     slot_done(h, RG(c, 4) & 0x3FFFFu);
 }
 void gsh_put_any(spu_context* c) { gsh_put(c); }
@@ -99,6 +123,11 @@ static void leaf_call(gs_hle* h, int (*fn)(spu_context*), uint32_t r3)
     fn(c);
 }
 
+#ifdef GS_HLE_ENGINE
+#define GW(h, ea, src, n) memmove((h)->mem + (ea), (src), (n))
+#else
+#define GW(h, ea, src, n) gw((h), (ea), (src), (n))
+#endif
 static inline uint32_t rd32(const gs_hle* h, uint32_t ea)
 {
     const uint8_t* p = h->mem + ea;
@@ -115,7 +144,7 @@ static void gflush(gs_hle* h)
 {
     for (uint32_t i = 0; i < s_nrun; i++) {
         if (h->put) h->put(h, s_run[i].ea, s_ob + s_run[i].off, s_run[i].n);
-        else memcpy(h->mem + s_run[i].ea, s_ob + s_run[i].off, s_run[i].n);
+        else GW(h, s_run[i].ea, s_ob + s_run[i].off, s_run[i].n);
     }
     s_nrun = 0; s_obn = 0;
 }
@@ -124,7 +153,7 @@ static void gout(gs_hle* h, uint32_t ea, const void* src, uint32_t n)
     if (!n) return;
     if (n > GOUT_BYTES) {   /* larger than the stage: straight through */
         gflush(h);
-        if (h->put) h->put(h, ea, src, n); else memmove(h->mem + ea, src, n);
+        if (h->put) h->put(h, ea, src, n); else GW(h, ea, src, n);
         return;
     }
     if (s_obn + n > GOUT_BYTES || (s_nrun == GOUT_RUNS && !(s_run[s_nrun - 1].ea + s_run[s_nrun - 1].n == ea))) gflush(h);
@@ -180,9 +209,7 @@ static int cmd8(gs_hle* h, const uint32_t* c)
     const u128 k2 = spu_fma_lean(u7, unpack_rgba(c[3] & ~0xFFu), v4(u7._u32[3], u7._u32[3], u7._u32[3], u7._u32[3]));
     /* the worker's state 0 (0x08E10): the three vectors also go to the task's constant table, entries
      * 16..18 of LS 0xC5B0 (16 bytes each) -- what type 5 patches into the fragment programs */
-    for (int i = 0; i < 4; i++) {       /* into the task's local store (h->ls), big-endian words */
-        sls32(h, 0xC6B0u + 4u * i, k0._u32[i]); sls32(h, 0xC6C0u + 4u * i, k1._u32[i]); sls32(h, 0xC6D0u + 4u * i, k2._u32[i]);
-    }
+    for (int i = 0; i < 4; i++) { h->st->table[16][i] = k0._u32[i]; h->st->table[17][i] = k1._u32[i]; h->st->table[18][i] = k2._u32[i]; }
     const uint32_t d = c[1];
     wr32(h, d, 0x00341EFCu);
     wr32(h, d + 4, 0x10u);
@@ -249,7 +276,15 @@ static void region(gs_hle* h, uint32_t entry, uint32_t r3, uint32_t r4)
     c->gpr[4] = spu_link(r4);
     gs_cmd_region(c, entry);
 }
-static int cmd_generic(gs_hle* h, const uint8_t* cmd)
+static int cmd_generic_ls(gs_hle* h, const uint8_t* cmd);
+static int cmd_generic(gs_hle* h, const uint8_t* cmd)   /* the task's code runs on the local store: the state there and back */
+{
+    gs_state_to_ls_cmd(h->st, h->ls);
+    const int r = cmd_generic_ls(h, cmd);
+    gs_state_from_ls_cmd(h->st, h->ls);
+    return r;
+}
+static int cmd_generic_ls(gs_hle* h, const uint8_t* cmd)
 {
     s_hook_h = h;
     memcpy(h->ls + G_CMD, cmd, 32);
@@ -277,7 +312,30 @@ static int cmd_generic(gs_hle* h, const uint8_t* cmd)
     if (dbg) dbg--;
     return 1;
 }
-int gs_hle_workers(const gs_hle* h) { return (int)ls32(h, G_POOL + 0xC0); }
+int gs_hle_workers(const gs_hle* h) { return (int)h->st->workers; }
+/* the A/B test: the workers older commands left running are run (the main loop's passes) until none moves */
+int gs_hle_drain(gs_hle* h)
+{
+    s_hook_h = h;
+    gs_state_to_ls_cmd(h->st, h->ls);
+    for (int i = 0; i < 64 && ls32(h, G_POOL + 0xC0); i++) {
+        const uint64_t before = ls_sum(h);
+        region(h, 0x6200u, G_POOL, 0); region(h, 0x6990u, G_POOL, 0); region(h, 0x4F00u, G_POOL, 0);
+        if (ls_sum(h) == before) break;
+    }
+    region(h, 0x6200u, G_POOL, 0); region(h, 0x6990u, G_POOL, 0);
+    if (getenv("GS_DRAIN_DBG") && ls32(h, G_POOL + 0xC0)) {
+        static int shown; if (shown++ < 12) {
+            fprintf(stderr, "drain: %u left:", ls32(h, G_POOL + 0xC0));
+            for (uint32_t k = 0; k < ls32(h, G_POOL + 0xC0) && k < 6; k++) {
+                const uint32_t w = ls32(h, G_POOL + 0xE0 + 4 * k), o = ls32(h, w + 12);
+                fprintf(stderr, " [W %05X f0 %08X type %u obj %05X vt %05X st %u]", w, ls32(h, w), ls32(h, w + 4), o, o ? ls32(h, o) : 0, o ? ls32(h, o + 4) : 0);
+            }
+            fprintf(stderr, "\n");
+        } }
+    gs_state_from_ls_cmd(h->st, h->ls);
+    return (int)h->st->workers;
+}
 #endif /* GS_HLE_ENGINE */
 
 /* type 3 (handler 0x047B8, worker 0xBA48 -> 0x0A2C0: 0x0A320 reads, 0x0A554 emits, 0x0AAC0 ends):
@@ -292,10 +350,11 @@ static int cmd3(gs_hle* h, const uint32_t* c)
     /* it runs on the private context (its scratch at T3_OBJ / T3_BUF and the translated leaves); what it
      * shares with the task -- the constant caches 0xC550..0xC5AF, the block at 0xCAB0 -- is synced */
     uint8_t* pls = SPU_LS_BASE(h->sctx);
-    if (pls != h->ls) memcpy(pls + 0xC550u, h->ls + 0xC550u, 0x60);
+    gs_vecs_to(pls, 0xC550u, (const uint32_t (*)[4])h->st->k50, 6);
     gs_hle sh = *h; sh.ls = pls;
     const int r = cmd3_body(&sh, c);
-    if (pls != h->ls) { memcpy(h->ls + 0xC550u, pls + 0xC550u, 0x60); memcpy(h->ls + 0xCAB0u, pls + 0xCAB0u, 64); }
+    gs_vecs_from(pls, 0xC550u, h->st->k50, 6);
+    gs_vecs_from(pls, 0xCAB0u, &h->st->table[80], 4);
     return r;
 }
 static int cmd3_body(gs_hle* h, const uint32_t* c)
@@ -388,7 +447,7 @@ static int t5_walk(gs_hle* h, const uint32_t* c, uint8_t* desc, int copy_in, t5_
             const uint32_t k = be16p(E), n = be16p(E + 2);
             if (!n) continue;
             if ((size_t)(E + k + 16 - desc) > ssz || (size_t)(E + 4 + 4 * n - desc) > ssz) return 0;
-            if (copy_in) memcpy(E + k, h->ls + 0xC5B0u + 16u * (b + i), 16);
+            if (copy_in) { const uint32_t* t = h->st->table[(b + i) & 255u]; for (int q = 0; q < 4; q++) gs_wbe32(E + k + 4 * q, t[q]); }
             if (fn) fn(u, E + k, E, n);
         }
     }
@@ -486,12 +545,244 @@ static int cmd14(gs_hle* h, const uint32_t* c)
  * of the task's constant table, LS 0xC5B0 + 16 * (w2 & 255) = w4..w7 (what type 5 patches in) */
 static int cmd4(gs_hle* h, const uint32_t* c)
 {
-    const uint32_t a = 0xC5B0u + 16u * (c[2] & 255u);
-    for (int i = 0; i < 4; i++) sls32(h, a + 4u * i, c[4 + i]);
+    uint32_t* t = h->st->table[c[2] & 255u];
+    for (int i = 0; i < 4; i++) t[i] = c[4 + i];
+    return 1;
+}
+
+/* type 17 (inline in 0x079B0, worker 0xBAC8 -> 0x08970): a barrier -- once no older running worker has
+ * flag 0x20 (list_op_50C0; with commands run in order there is none) the texture-animation leaves' caches
+ * 0xC590 and 0xC5A0 go to FLT_MAX (two quads), so their next values are sent again. No guest write. */
+/* type 127 (handler 0x04C68, worker 0xBAA8 -> 0x0B088): at word 1, one RSX JUMP to the word after it --
+ * 0x20000000 | (ea + 4 - the IO base at LS 0xBD64), the jump the PPU leaves room for (once this worker is the
+ * oldest, LS 0xBD70; in order here) */
+static int cmd127(gs_hle* h, const uint32_t* c)
+{
+    const uint32_t ea = c[1];
+    wr32(h, ea, ((ea + 4u) - h->st->io_base) | 0x20000000u);
+    return 1;
+}
+
+/* type 10 (handler 0x04688, worker 0xBA08 -> 0x095E8): once no older worker has flag 8, 0x110 bytes to word 1
+ * -- two RSX transform-constant loads (0x1EFC, 33 words: the first constant, then 8 vec4): constants
+ * 0x14..0x1B from LS 0xC450, 0x1C..0x23 from LS 0xC4D0 */
+static int cmd10(gs_hle* h, const uint32_t* c)
+{
+    uint32_t ea = c[1];
+    for (uint32_t k = 0; k < 2; k++) {
+        wr32(h, ea, 0x00841EFCu); wr32(h, ea + 4, 0x14u + 8u * k); ea += 8;
+        for (uint32_t i = 0; i < 32; i++, ea += 4) wr32(h, ea, h->st->vc[8u * k + i / 4u][i & 3u]);
+    }
+    return 1;
+}
+
+/* types 9 and 11 (handlers 0x07210 / 0x045C8, worker 0xB9E8 -> 0x09D48: states 0x09DA8 0x09E4C 0x0A130): one
+ * vertex-program constant pair, sent only when it changed. The handler makes two vec4 v0, v1 and an index i
+ * (type 9: word 2 & 15, f = word 2 >> 4 & 15; type 11: word 2, f = 0). State 0 keeps them at LS 0xC6F0 + 16 i
+ * (v1 at 0xC770 + 16 i unless f == 15); state 1 compares each with its cache (0xC450 + 16 i, 0xC4D0 + 16 i;
+ * fceq, all four lanes) and on a change stores it and emits 0x00141EFC, 0x14 + i (0x1C + i), the vec4; state 2
+ * pads with zero words to 12 (6 when f == 15) and sends them to word 1. */
+unsigned long g_gs_t9_paths[7];   /* type 11 / 9: i&4 / i&2 f1 w3!=0 / i&2 f1 w3=0 / i&2 other / f15 / plain */
+/* the vec4 at LS 0xC5B0 + 16 n / 0xC450 + 16 n, as the task addresses them: past the end of one array is the next
+ * one (0xC450 + 16 * 16 = the k50 caches, 0xC550 + 16 * 6 = the table) -- n here is at most 43 */
+static inline uint32_t* gs_tab(gs_hle* h, uint32_t n) { return h->st->table[n & 255u]; }
+static inline uint32_t* gs_cache(gs_hle* h, uint32_t n) { return n < 16u ? h->st->vc[n] : n < 22u ? h->st->k50[n - 16u] : h->st->table[(n - 22u) & 255u]; }
+static inline u128 vget(const uint32_t* p) { return v4(p[0], p[1], p[2], p[3]); }
+static inline void vset(uint32_t* p, u128 v) { for (int i = 0; i < 4; i++) p[i] = v._u32[i]; }
+static inline u128 splat(uint32_t x) { return v4(x, x, x, x); }
+static int cmd9_11(gs_hle* h, const uint32_t* c, int t11)
+{
+    uint32_t i, f;
+    u128 v0, v1 = v4(0, 0, 0, 0);
+    if (t11) { i = c[2]; f = 0; const uint8_t* s0 = h->st->slot126[0] + 16;   /* LS 0xBCD0 */
+               v0 = v4(gs_be32(s0), gs_be32(s0 + 4), gs_be32(s0 + 8), gs_be32(s0 + 12)); v1 = v4(c[4], c[5], c[6], c[7]); }
+    else {
+        i = c[2] & 15u; f = c[2] >> 4 & 15u;
+        const u128 q1 = v4(c[4], c[5], c[6], c[7]);
+        if (i & 4u) { v0 = unpack_rgba(c[4]); v1 = unpack_rgba(c[3]); }
+        else if (i & 2u) {
+            v0 = spu_fm_lean(unpack_rgba(c[2]), splat(c[7]));
+            if (f == 1) {
+                if (!c[3]) { v0._u32[3] = 0x3F800000u; v1 = v4(c[4], c[5], c[6], 0); }
+                else {
+                    v0._u32[3] = 0;
+                    const u128 x = splat(c[3]), x2 = spu_fm_lean(x, x);
+                    const u128 y = spu_fi(x2, spu_frest(x2));
+                    const u128 r = spu_fnms_lean(spu_fm_lean(y, y), x2, spu_fa_lean(y, y));
+                    v1 = v4(c[4], c[5], c[6], spu_fa_lean(r, r)._u32[3]);
+                }
+            } else {
+                v0._u32[3] = 0x3F800000u;
+                const u128 m = spu_fm_lean(q1, splat(0xCB189680u));   /* -1e7 */
+                v1 = v4(m._u32[0], m._u32[1], m._u32[2], 0);
+            }
+        } else if (f == 15) v0 = v4(0, 0, 0, 0);
+        else { v1 = q1; v0 = spu_fm_lean(unpack_rgba(c[2]), splat(c[7])); v0._u32[3] = 0x3F800000u; }
+    }
+    g_gs_t9_paths[t11 ? 0 : (i & 4u) ? 1 : (i & 2u) ? (f == 1 ? (c[3] ? 2 : 3) : 4) : (f == 15 ? 5 : 6)]++;
+    /* the table's entries 20 + i (LS 0xC6F0 + 16 i) and 28 + i (0xC770 + 16 i); the caches vc[i], vc[8 + i] (0xC450,
+     * 0xC4D0) -- i is at most 15 (type 11's word 2 unchecked, as the task: the same 16-byte steps from those bases) */
+    vset(gs_tab(h, 20u + i), v0);
+    if (f != 15) vset(gs_tab(h, 28u + i), v1);
+    uint32_t ea = c[1], n = 0;
+    for (int k = 0; k < 2; k++) {
+        if (k && f == 15) break;
+        uint32_t* cache = gs_cache(h, (k ? 8u : 0u) + i);
+        const u128 v = k ? v1 : v0, e = spu_fceq_lean(vget(cache), v);
+        if ((e._u32[0] & e._u32[1] & e._u32[2] & e._u32[3]) == 0xFFFFFFFFu) continue;
+        vset(cache, v);
+        wr32(h, ea, 0x00141EFCu); wr32(h, ea + 4, (k ? 0x1Cu : 0x14u) + i);
+        for (int q = 0; q < 4; q++) wr32(h, ea + 8u + 4u * (uint32_t)q, v._u32[q]);
+        ea += 24; n += 6;
+    }
+    for (const uint32_t total = f == 15 ? 6u : 12u; n < total; n++, ea += 4) wr32(h, ea, 0);
+    return 1;
+}
+
+/* type 7 (handler 0x04710, worker 0xBA28 -> 0x090D0: states 0x09130 0x0918C/0x091BC 0x09550): 128 bytes from
+ * word 2 -- bytes 0x40..0x7F kept at LS 0xCAB0; the four vec4 at 0x00..0x3F are vertex constants 0x50..0x53,
+ * each sent (0x00141EFC, 0x50 + k, the vec4) when it differs from its cache 0xC550 + 16 k (fceq); zero words
+ * pad to 24, the 96 bytes go to word 1 */
+static int cmd7(gs_hle* h, const uint32_t* c)
+{
+    const uint32_t src = c[2];
+    for (uint32_t a = 0; a < 64; a += 4) h->st->table[80u + a / 16u][(a / 4u) & 3u] = rd32(h, src + 0x40u + a);
+    uint32_t ea = c[1], n = 0;
+    for (uint32_t k = 0; k < 4; k++) {
+        const uint32_t s = src + 16u * k;
+        const u128 v = v4(rd32(h, s), rd32(h, s + 4), rd32(h, s + 8), rd32(h, s + 12));
+        const u128 e = spu_fceq_lean(vget(h->st->k50[k]), v);
+        if ((e._u32[0] & e._u32[1] & e._u32[2] & e._u32[3]) == 0xFFFFFFFFu) continue;
+        vset(h->st->k50[k], v);
+        wr32(h, ea, 0x00141EFCu); wr32(h, ea + 4, 0x50u + k);
+        for (int q = 0; q < 4; q++) wr32(h, ea + 8u + 4u * (uint32_t)q, v._u32[q]);
+        ea += 24; n += 6;
+    }
+    for (; n < 24; n++, ea += 4) wr32(h, ea, 0);
+    return 1;
+}
+
+/* type 3 in C (2026-12-25): the texture-animation leaves 0x07D68 (word 7 set) and 0x080D0, written from their
+ * code (the translated leaves stay as the A/B reference: g_gs_t3_leaves). Word 3 is the time t; word 4 the
+ * 128-byte animation block D (8 words per channel pair k: D[8k..8k+7]); word 5 the flags (pair k on: bit k or
+ * bit k + 3; bit k: a scroll, else a frame grid; 64 / 256: the two extra lanes), word 6 the wave flags (2 bits
+ * per pair). Every op is the SPU's (the engine's helpers, lane 0 of a splat), so the bits are the task's. */
+static inline uint32_t f1(u128 v) { return v._u32[0]; }
+static inline uint32_t xfm(uint32_t a, uint32_t b) { return f1(spu_fm_lean(splat(a), splat(b))); }
+static inline uint32_t xfa(uint32_t a, uint32_t b) { return f1(spu_fa_lean(splat(a), splat(b))); }
+static inline uint32_t xfs(uint32_t a, uint32_t b) { return f1(spu_fs_lean(splat(a), splat(b))); }
+static inline uint32_t xfma(uint32_t a, uint32_t b, uint32_t c) { return f1(spu_fma_lean(splat(a), splat(b), splat(c))); }   /* a b + c */
+static inline uint32_t xfms(uint32_t a, uint32_t b, uint32_t c) { return f1(spu_fms_lean(splat(a), splat(b), splat(c))); }   /* a b - c */
+static inline uint32_t xfnms(uint32_t a, uint32_t b, uint32_t c) { return f1(spu_fnms_lean(splat(a), splat(b), splat(c))); } /* c - a b */
+static inline uint32_t xtoi(uint32_t a) { return f1(spu_cflts(splat(a), 173)); }            /* float -> int, toward zero */
+static inline uint32_t xtof(uint32_t a, int i8) { return f1(spu_csflt(splat(a), i8)); }     /* int -> float (/ 2^(155 - i8)) */
+static inline uint32_t xrecip(uint32_t a)                                                   /* frest + fi + one Newton step */
+{
+    const uint32_t y = f1(spu_fi(splat(a), spu_frest(splat(a))));
+    return xfnms(xfm(y, y), a, xfa(y, y));
+}
+static inline uint32_t xfloor(uint32_t x)             /* toward zero, one less when that is above x (cgti on the bits) */
+{
+    const uint32_t i = xtoi(x), f = xtof(i, 155);
+    return (int32_t)xfs(f, x) > 0 ? xtof(i - 1u, 155) : f;
+}
+static inline uint32_t xfrac(uint32_t x) { return xfs(x, xtof(xtoi(x), 155)); }
+/* 0x07CE8: a sine of n / 65536 turns (0x07C60, the cosine: n + 16384), by the task's polynomial (its coefficients:
+ * LS 0xB820..0xB870, gs_state.t3_wave) */
+static uint32_t t3_wave(const gs_state* s, uint32_t n)
+{
+    const uint32_t* K = s->t3_wave;
+    const uint32_t x = xfa(xtof(n + n, 139), 0x3F000000u);
+    const uint32_t i = xtoi(x), sign = i << 31;
+    const uint32_t a = ((xfs(x, xtof(i, 155)) * 2u) >> 1);                        /* |fraction| */
+    const uint32_t p = xfms(a, K[0], K[1]);
+    const uint32_t p2 = xfm(p, p), p3 = xfm(p, p2), p4 = xfm(p2, p2), p5 = xfm(p3, p2), p7 = xfm(p3, p4);
+    const uint32_t lo = xfnms(p3, K[2], p), p9 = xfm(p5, p4);
+    const uint32_t mid = xfms(p5, K[4], xfm(p7, K[3]));
+    return sign ^ xfma(p9, K[5], xfa(lo, mid));
+}
+/* the phase of a wave: frac((t + offset) * rate) in 1/65536 turns */
+static inline uint32_t t3_phase(uint32_t t, uint32_t off, uint32_t rate) { return xtoi(xfm(xfrac(xfm(xfa(t, off), rate)), 0x47800000u)); }
+/* one channel pair from its 8 words: scroll -- t * speed (+ a sine wave), the fraction; grid -- frame
+ * floor(t * D6) mod D2 (+ D3), its column (mod D4, times D0) and row (/ D4 floored, times D1) */
+unsigned long g_gs_t3_paths[9];   /* 0x07D68, 0x080D0, scroll pairs, grid pairs, waves, lane 64 wave, lane 64 = 1, lane 256, frames with no pair */
+static void t3_pair(const gs_state* s, uint32_t t, const uint32_t* D, int scroll, uint32_t g, uint32_t* u, uint32_t* v)
+{
+    g_gs_t3_paths[scroll ? 2 : 3]++;
+    if (scroll) {
+        g_gs_t3_paths[4] += (g & 1u) + (g >> 1 & 1u);
+        uint32_t a = xfm(t, D[0]), b = xfm(t, D[4]);
+        if (g & 1u) a = xfma(t3_wave(s, t3_phase(t, D[3], D[1])), D[2], a);
+        if (g & 2u) b = xfma(t3_wave(s, t3_phase(t, D[7], D[5])), D[6], b);
+        *u = xfrac(a); *v = xfrac(b);
+        return;
+    }
+    const uint32_t r4 = xrecip(D[4]), r2 = xrecip(D[2]);
+    const uint32_t fr = xfloor(xfm(t, D[6]));
+    const uint32_t w = xfa(xfnms(xtof(xtoi(xfm(fr, r2)), 155), D[2], fr), D[3]);
+    const uint32_t col = xfnms(xtof(xtoi(xfm(w, r4)), 155), D[4], w);
+    *u = xfm(D[0], col);
+    *v = xfm(xfloor(xfm(w, D[5])), D[1]);
+}
+/* emit vertex constant k (0x00141EFC, k, the vec4) when it differs from its cache (fceq, all lanes) */
+static void t3_const(uint32_t* cache, const uint32_t* v, uint32_t k, uint32_t* out, uint32_t* n)
+{
+    const u128 e = spu_fceq_lean(v4(cache[0], cache[1], cache[2], cache[3]), v4(v[0], v[1], v[2], v[3]));
+    if ((e._u32[0] & e._u32[1] & e._u32[2] & e._u32[3]) == 0xFFFFFFFFu) return;
+    for (int i = 0; i < 4; i++) cache[i] = v[i];
+    out[(*n)++] = 0x00141EFCu; out[(*n)++] = k;
+    for (int i = 0; i < 4; i++) out[(*n)++] = v[i];
+}
+static int cmd3_c(gs_hle* h, const uint32_t* c)
+{
+    gs_state* s = h->st;
+    uint32_t out[48], n = 0;
+    if (c[2]) {                         /* constants 0x50..0x53 from the first 64 bytes; the next 64 kept (LS 0xCAB0) */
+        for (uint32_t a = 0; a < 64; a += 4) s->table[80u + a / 16u][(a / 4u) & 3u] = rd32(h, c[2] + 0x40u + a);
+        for (uint32_t k = 0; k < 4; k++) {
+            const uint32_t v[4] = { rd32(h, c[2] + 16u * k), rd32(h, c[2] + 16u * k + 4), rd32(h, c[2] + 16u * k + 8), rd32(h, c[2] + 16u * k + 12) };
+            t3_const(s->k50[k], v, 0x50u + k, out, &n);
+        }
+    }
+    const uint32_t t = c[3], fl = c[5], g = c[6];
+    uint32_t D[32];
+    if (fl & (c[7] ? 9u : 0x17Fu)) for (int i = 0; i < 32; i++) D[i] = rd32(h, c[4] + 4u * (uint32_t)i);
+    g_gs_t3_paths[c[7] ? 0 : 1]++; if (!(fl & (c[7] ? 9u : 0x17Fu))) g_gs_t3_paths[8]++;
+    if (fl & 64u && !c[7]) g_gs_t3_paths[g & 64u ? 5 : 6]++;
+    if (fl & 256u && !c[7]) g_gs_t3_paths[7]++;
+    if (c[7]) {                         /* 0x07D68: pair 0 only; lanes 2, 3 as cached */
+        uint32_t A[4] = { 0, 0, s->k50[4][2], s->k50[4][3] };
+        if (fl & 9u) t3_pair(s, t, D, fl & 1u, g, &A[0], &A[1]);
+        t3_const(s->k50[4], A, 0x3Cu, out, &n);
+    } else {                            /* 0x080D0: three pairs into A (two) and B (one), B's last lanes */
+        uint32_t AB[8] = { 0, 0, 0, 0, s->t3_b880[0], s->t3_b880[1], s->t3_b880[2], s->t3_b880[3] };
+        if (fl & 0x17Fu) {
+            if (fl & 63u)
+                for (uint32_t k = 0; k < 3; k++)
+                    if (fl & (9u << k)) t3_pair(s, t, D + 8u * k, fl & (1u << k), g >> (2u * k), &AB[2u * k], &AB[2u * k + 1u]);
+            if (fl & 64u) AB[6] = (g & 64u) ? xfma(xfma(t3_wave(s, t3_phase(t, D[27], D[26]) + 16384u), 0x3F000000u, 0x3F000000u), D[24], D[25]) : 0x3F800000u;
+            if (fl & 256u) AB[7] = xfma(xfma(t3_wave(s, t3_phase(t, D[31], D[30]) + 16384u), 0x3F000000u, 0x3F000000u), D[28], D[29]);
+        }
+        t3_const(s->k50[4], AB, 0x3Cu, out, &n);
+        t3_const(s->k50[5], AB + 4, 0x3Du, out, &n);
+    }
+    const uint32_t words = (c[7] ? 6u : 12u) + (c[2] ? 24u : 0u);
+    while (n < words) out[n++] = 0;
+    uint8_t be[4 * 48];
+    for (uint32_t i = 0; i < words; i++) gs_wbe32(be + 4 * i, out[i]);
+    gout(h, c[1], be, 4u * words);
+    return 1;
+}
+int g_gs_t3_leaves;   /* type 3 by the translated leaves (the A/B reference) */
+
+static int cmd17(gs_hle* h)
+{
+    reset_caches(h, 4, 2);
     return 1;
 }
 
 static int gs_hle_cmd_inner(gs_hle* h, const uint8_t* cmd);
+int g_gs_force_generic;   /* the A/B test's A side: every type by the task's own code */
 int gs_hle_cmd(gs_hle* h, const uint8_t* cmd)
 {
     const int r = gs_hle_cmd_inner(h, cmd);
@@ -507,16 +798,21 @@ static int gs_hle_cmd_inner(gs_hle* h, const uint8_t* cmd)
     case 8: { static int gen = -1; if (gen < 0) gen = getenv("GS_GENERIC8") ? 1 : 0;   /* the translated path, for comparison */
               return gen ? cmd_generic(h, cmd) : cmd8(h, c); }
     case 13: return cmd13(h, c);
-    case 3: return cmd3(h, c);
-    case 128: reset_caches(h, 0xC550u, 0xC5ACu); return 0;    /* TODO: the drain itself is the main loop's */
+    case 3: return g_gs_force_generic ? cmd_generic(h, cmd) : g_gs_t3_leaves ? cmd3(h, c) : cmd3_c(h, c);
+    case 128: reset_caches(h, 0, 6); return 0;    /* TODO: the drain itself is the main loop's */
     case 1: case 126: return 0;                                /* the main loop's own (TODO) */
     case 5: { static int gen = -1; if (gen < 0) gen = getenv("GS_GENERIC5") ? 1 : 0;
               return gen ? cmd_generic(h, cmd) : cmd5(h, cmd, c); }
     case 6: { static int gen = -1; if (gen < 0) gen = getenv("GS_GENERIC6") ? 1 : 0; return gen ? cmd_generic(h, cmd) : cmd6(h, c); }
     case 14: { static int gen = -1; if (gen < 0) gen = getenv("GS_GENERIC14") ? 1 : 0; return gen ? cmd_generic(h, cmd) : cmd14(h, c); }
     case 4: { static int gen = -1; if (gen < 0) gen = getenv("GS_GENERIC4") ? 1 : 0; return gen ? cmd_generic(h, cmd) : cmd4(h, c); }
-    case 7: case 9: case 10: case 11: case 17: case 127:
-        return cmd_generic(h, cmd);
+    case 17: return g_gs_force_generic || h->st->workers ? cmd_generic(h, cmd) : cmd17(h);
+    case 127: return g_gs_force_generic || h->st->workers ? cmd_generic(h, cmd) : cmd127(h, c);
+    case 10: return g_gs_force_generic || h->st->workers ? cmd_generic(h, cmd) : cmd10(h, c);
+    case 11: if (c[2] > 15u) return cmd_generic(h, cmd);   /* (an index the state above does not cover: the task's code) */
+             /* fall through */
+    case 9: return g_gs_force_generic || h->st->workers ? cmd_generic(h, cmd) : cmd9_11(h, c, c[0] == 11);
+    case 7: return g_gs_force_generic || h->st->workers ? cmd_generic(h, cmd) : cmd7(h, c);
     case 16: return cmd16(h, c);
     default: return 0;
     }

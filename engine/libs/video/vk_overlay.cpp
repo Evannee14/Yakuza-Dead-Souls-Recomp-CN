@@ -164,6 +164,7 @@ enum {
     V_FOV,                    /* (dofov) the title's field of view (cheats.cpp), live */
     V_MSAA, V_ALPHA_AA,       /* [aa] read at start (rsx_vulkan_backend.c vk_msaa.inc, rsx_fp_apply_alpha_aa) */
     V_SKIP_LAUNCHER,          /* (Dead Souls) 1: the launcher starts the game without its window (launcher main.rs) */
+    V_MBLUR,                  /* (2026-12-25) camera motion blur, live (rsx_draw_engine.c eng_mb_*) */
     V_N
 };
 static const char* const kVar[V_N] = {
@@ -181,6 +182,7 @@ static const char* const kVar[V_N] = {
     "PS3_FOV",                                        /* (dofov) percent of the game's field of view */
     "PS3RECOMP_MSAA", "PS3RECOMP_ALPHA_AA",           /* [aa] read once, at start */
     "DS_SKIP_LAUNCHER",                               /* read by the launcher, at its start */
+    "PS3RECOMP_MOTION_BLUR",                          /* strength 0..100, live */
 };
 /* Plain arrays: filled during this file's dynamic initialisation, before
  * main (zero-initialised storage exists before any of it runs). */
@@ -1259,6 +1261,8 @@ static const char* const kAspect[] = { "16:9", "auto", "21:9", "32:9", "16:10" }
 static const char* const kUp[] = { "fsr", "cas", "bilinear" };   /* VK_POSTFX_UP_* order */
 /* (dofov) PS3RECOMP_DOF (rsx_draw_engine.c): the game's depth of field */
 static const char* const kDof[] = { "1", "play", "0" };
+/* (2026-12-25) PS3RECOMP_MOTION_BLUR: strength in percent (0 = off) */
+static const char* const kMblur[] = { "0", "25", "50", "75", "100" };
 /* (dofov) PS3_FOV: the field of view, percent of the game's own (the title's cheats.cpp; 100 = the game's) */
 enum { kFovMin = 70, kFovMax = 130 };
 static const double kFovGameV = 0.9;   /* the free camera's vertical field of view in play, rad (NOTES.md) */
@@ -1272,6 +1276,7 @@ struct Ui {
     int aa, scale, aniso, upscale; float sharpen;
     int dof;                  /* (dofov) the game's depth of field: index in kDof (rsx_draw_engine.c ENG_DOF_BLEND_FP) */
     bool edge_blur;           /* the game's own edge blur (the same pass) */
+    int mblur;                /* (2026-12-25) index in kMblur */
     int fov;                  /* (dofov) PS3_FOV: percent of the game's field of view (kFovMin..kFovMax) */
     int mesh_trim;            /* [trim]/[edgevp] 0 = the game's culling at the render resolution,
                                * 1 = off (whole meshes; the default: tools/spu_patches.txt), 2 = the PS3's 720p culling */
@@ -1312,6 +1317,9 @@ static void ui_load(void)
       int f = e && *e ? atoi(e) : 100;
       s_ui.fov = f < kFovMin ? kFovMin : f > kFovMax ? kFovMax : f; }
     { const char* e = getenv(kVar[V_EDGE_BLUR]); s_ui.edge_blur = !(e && !strcmp(e, "0")); }
+    { const char* e = getenv(kVar[V_MBLUR]);   /* the nearest step (unset = off: run.sh and defaults.env say 50) */
+      const int a = e ? atoi(e) : 0;
+      s_ui.mblur = a <= 0 ? 0 : a < 38 ? 1 : a < 63 ? 2 : a < 88 ? 3 : 4; }
     { const int t = spu_patch_find("mesh_trim");   /* [trim] what the SPU code runs now */
       const bool culls = t < 0 || spu_patch_alt(t) == 0;
       const char* e = getenv(kVar[V_EDGE_VP]);       /* [edgevp] culling at the render resolution */

@@ -122,7 +122,7 @@ pub const PRESETS: &[Preset] = &[
     },
     Preset {
         name: "Standard",
-        about: "The tested balance: 1080p, original shadows, 60 FPS.",
+        about: "The tested balance: 1080p, original shadows, 60 FPS, VSync.",
         apply: |s| {
             s.resolution = "1080p".into();
             s.shadows = "1".into();
@@ -130,11 +130,14 @@ pub const PRESETS: &[Preset] = &[
             s.aa = "smaa".into();
             s.fps = "60".into();
             s.pedestrians = "reduced".into();
+            /* Classic VSync (2026-12-25): a tester on Windows (RTX 5060 Ti) saw 60 FPS in the counter but
+             * motion like 30 with Mailbox; VSync paces the frames to the monitor */
+            s.present = "fifo".into();
         },
     },
     Preset {
         name: "High",
-        about: "For powerful PCs: 1440p, high shadows, SMAA, 60 FPS.",
+        about: "For powerful PCs: 1440p, high shadows, SMAA, 60 FPS, VSync.",
         apply: |s| {
             s.resolution = "1440p".into();
             s.shadows = "2".into();
@@ -144,6 +147,9 @@ pub const PRESETS: &[Preset] = &[
             s.aa = "smaa".into();
             s.fps = "60".into();
             s.pedestrians = "reduced".into();
+            /* Classic VSync (2026-12-25): a tester on Windows (RTX 5060 Ti) saw 60 FPS in the counter but
+             * motion like 30 with Mailbox; VSync paces the frames to the monitor */
+            s.present = "fifo".into();
         },
     },
 ];

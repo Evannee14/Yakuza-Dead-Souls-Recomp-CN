@@ -313,7 +313,7 @@ mod tests {
         // 1. a new install: the disc untouched + translation/
         let a = t.join("new");
         fs::create_dir_all(&a).unwrap();
-        install::run(a.clone(), jp.clone(), Some(patch.clone()), p.clone());
+        install::run(a.clone(), install::install_dir(&a), jp.clone(), Some(patch.clone()), p.clone());
         assert!(p.lock().unwrap().error.is_none(), "{:?}", p.lock().unwrap().log);
         assert_eq!(sh(&a.join("game/PS3_GAME/USRDIR").join(probe)), jp_sha);
         assert_eq!(sh(&a.join("translation/USRDIR").join(probe)), en_sha);

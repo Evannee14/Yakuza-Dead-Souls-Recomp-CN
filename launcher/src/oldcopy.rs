@@ -30,9 +30,41 @@ fn size_of(d: &Path) -> u64 {
     n
 }
 
-/// `game.old-<digits>` / `translation.old-<digits>` folders in `root` (not links).
+/// (2026-12-25) The folders besides `root` where a reinstall kept a copy (the game can live in a folder the
+/// player chose: install.rs install_dir), one per line in old_copy_dirs.txt.
+pub fn remember_dir(root: &Path, dir: &Path) {
+    let f = root.join("old_copy_dirs.txt");
+    let t = fs::read_to_string(&f).unwrap_or_default();
+    let d = dir.display().to_string();
+    if dir != root && !t.lines().any(|l| l.trim() == d) {
+        let _ = fs::write(&f, format!("{t}{d}\n"));
+    }
+}
+
+/// `game.old-<digits>` / `translation.old-<digits>` folders in `root`, in the chosen install folder and in the
+/// folders old_copy_dirs.txt names (not links).
 pub fn scan(root: &Path) -> Vec<(PathBuf, u64)> {
+    let mut dirs = vec![root.to_path_buf(), crate::install::install_dir(root)];
+    for l in fs::read_to_string(root.join("old_copy_dirs.txt")).unwrap_or_default().lines() {
+        if !l.trim().is_empty() {
+            dirs.push(PathBuf::from(l.trim()));
+        }
+    }
     let mut v = vec![];
+    let mut seen = vec![];
+    for d in dirs {
+        let key = fs::canonicalize(&d).unwrap_or(d.clone());
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        scan_one(&d, &mut v);
+    }
+    v.sort();
+    v
+}
+
+fn scan_one(root: &Path, v: &mut Vec<(PathBuf, u64)>) {
     for e in fs::read_dir(root).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let Some(rest) = name.strip_prefix("game.old-").or_else(|| name.strip_prefix("translation.old-")) else { continue };
@@ -45,7 +77,6 @@ pub fn scan(root: &Path) -> Vec<(PathBuf, u64)> {
         }
     }
     v.sort();
-    v
 }
 
 pub fn gb(n: u64) -> String {

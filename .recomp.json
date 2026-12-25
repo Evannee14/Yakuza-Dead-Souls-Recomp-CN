@@ -1,0 +1,25 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Yakuza: Dead Souls",
+  "wikidata": "Q2423348",
+  "system": "PS3",
+  "type": "recomp",
+  "status": "playable",
+  "targets": ["Windows", "Linux"],
+  "toolchain": "Ps3recomp",
+  "approach": "Static recompilation of the PPU and SPU code to native x86-64; RSX graphics translated to Vulkan.",
+  "started": "2026-11-25",
+  "original": {
+    "region": "USA",
+    "revision": "1.00",
+    "serial": "BLUS30826",
+    "sha1": "62e2f02c6675cc41da4979bfa104a14843e96cc3",
+    "files": [
+      {"name": "PS3_GAME/USRDIR/EBOOT.BIN", "sha1": "d293fbff036cbdedafbf108215d2bda0d61ac494"}
+    ]
+  },
+  "maintainers": [
+    {"name": "IvanBarbosaFilho", "link": "https://github.com/IvanBarbosaFilho"}
+  ],
+  "notes": "Beta. Needs your own decrypted BLUS30826 disc image; only the US release is supported."
+}

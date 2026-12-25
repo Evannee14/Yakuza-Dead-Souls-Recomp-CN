@@ -9,6 +9,10 @@
 #include <mach/mach_vm.h>
 #endif
 #include <time.h>
+#ifdef _WIN32
+#include <direct.h>     /* _mkdir: the F8 capture */
+#endif
+#include "vk_overlay.h"   /* vk_overlay_notice: the F8 capture */
 /*
  * ps3recomp - platform-neutral RSX draw engine (see rsx_draw_engine.h)
  *
@@ -2857,6 +2861,22 @@ static u32 eng_texture_upload(u32 location, u32 offset, u32 fmt, u32 w, u32 h,
             if (s_upload_into) return 0;
             const u32 hnd = eng_button_image_upload(img, fmt, nlv, remap);
             if (hnd) return hnd;
+        }
+    }
+
+    /* (Dead Souls) the 256x256 DXT5 button sheet (one 64 KB hash for a 256x256
+     * DXT5 texture): uploaded as RGBA8 with the buttons redrawn, flagged like the
+     * atlas so another glyph set re-uploads it. */
+    if (!cube && depth <= 1 && w == 256u && h == 256u && lv[0].tl.fmt == RSX_TEXFMT_BC3 &&
+        rsx_button_icons_sheet(fmt, w, h, src + lv[0].offset, lv[0].tl.face_bytes)) {
+        s_upload_atlas = 1;
+        if (!s_upload_into && eng_staging_reserve(256u * 256u * 4u) &&
+            rsx_button_icons_sheet_draw(src + lv[0].offset, g.tex_staging)) {
+            const u32 hnd = g.be->texture_create(g.be->user, RSX_BE_FMT_R8G8B8A8, 256u, 256u, 1, 1, remap, fmt);
+            if (hnd) {
+                g.be->texture_upload(g.be->user, hnd, 0, 0, 256u, 256u, g.tex_staging, 256u * 4u, 256u);
+                return hnd;
+            }
         }
     }
 
@@ -7357,6 +7377,167 @@ static unsigned long long s_ov_t0;
 #include "rsx_draw_delta.inc"   /* (rnd1) PS3RECOMP_ENG_DELTA */
 /* (Kenzan) KZ_STEP_TRIGGER: the frame being stepped (every draw through the whole tail) */
 static volatile int s_kz_step_on;
+
+/* (2026-12-25) PS3RECOMP_MOTION_BLUR=0..100 (Dead Souls; default 0 = off, the game
+ * as before): camera motion blur on the finished 3D picture, before the HUD.
+ *   - The camera: a depth-tested draw into a non-square target whose transform
+ *     constants hold a projection at rows 100..103 (perspective: row 103 =
+ *     0 0 -1 0), a view at 104..107 and their product at 108..111 (checked:
+ *     P x V = VP). Measured in a fight capture (F8, 2026-12-25): every draw of
+ *     the scene pass has them; the shadow pass (1024x1024) does not count.
+ *   - The point: the first draw after it onto the surface presented last
+ *     frame, with no depth test -- the scene composite (1024x768 -> 1280x720);
+ *     the HUD comes after it. After that draw the backend blurs the target in
+ *     place (rsx_draw_backend.motion_blur) along each pixel's motion from the
+ *     previous blur's camera (strength % of one frame's motion).
+ *   - No blur on the first 3D frame (no previous camera), when a frame drew no
+ *     scene, or on a cut: a sample point moving more than 30% of the screen.
+ * PS3RECOMP_MOTION_BLUR_TEST=<degrees> (a test: the title has no 3D): every
+ * first draw on the presented surface is blurred as if a camera had turned by
+ * that much since the last frame, over any depth target the frame used. */
+static int s_mb_amt = -1;
+static float s_mb_test;
+static void eng_mb_reset(void);
+/* The PC menu (live): the new strength from the next draw; a change starts without a previous camera. */
+static int eng_mb_apply(const char* v)
+{
+    const int a = v ? atoi(v) : 0;
+    eng_mb_reset();
+    __atomic_store_n(&s_mb_amt, a < 0 ? 0 : a > 100 ? 100 : a, __ATOMIC_RELAXED);
+    return 1;
+}
+static struct {
+    int cam, prev_ok, seen;
+    double vp[16], prev[16];
+    float xf[8];
+    u32 zh, present_h, present_h2, sw, sh;   /* the last two surfaces presented (a double-buffered display) */
+    u32 pw, ph;                              /* the presented surface's size */
+    unsigned long long applied, cuts, fails, last_log;
+} s_mb;
+
+static void eng_mb_reset(void) { s_mb.prev_ok = 0; s_mb.cam = 0; }
+static int eng_mb_inv4(const double* a, double* out)
+{
+    double m[4][8];
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 8; c++) m[r][c] = c < 4 ? a[r * 4 + c] : (c - 4 == r);
+    for (int c = 0; c < 4; c++) {
+        int piv = c;
+        for (int r = c + 1; r < 4; r++) if (fabs(m[r][c]) > fabs(m[piv][c])) piv = r;
+        if (fabs(m[piv][c]) < 1e-12) return 0;
+        if (piv != c) for (int k = 0; k < 8; k++) { const double t = m[c][k]; m[c][k] = m[piv][k]; m[piv][k] = t; }
+        const double d = m[c][c];
+        for (int k = 0; k < 8; k++) m[c][k] /= d;
+        for (int r = 0; r < 4; r++) if (r != c) { const double f = m[r][c]; for (int k = 0; k < 8; k++) m[r][k] -= f * m[c][k]; }
+    }
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) out[r * 4 + c] = m[r][c + 4];
+    return 1;
+}
+static void eng_mb_mul4(const double* a, const double* b, double* o)
+{
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) {
+        double t = 0; for (int k = 0; k < 4; k++) t += a[r * 4 + k] * b[k * 4 + c]; o[r * 4 + c] = t; }
+}
+/* Rows 100..111 as a camera (see above): VP into vp (row-major), 1 = it is one. */
+static int eng_mb_camera(double* vp)
+{
+    double P[16], V[16], X[16], PV[16];
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) {
+        float f[3]; memcpy(&f[0], &g.rsx.constants[100 + r][c], 4); memcpy(&f[1], &g.rsx.constants[104 + r][c], 4);
+        memcpy(&f[2], &g.rsx.constants[108 + r][c], 4);
+        P[r * 4 + c] = f[0]; V[r * 4 + c] = f[1]; X[r * 4 + c] = f[2]; }
+    if (!(P[0] > 0.05 && P[5] > 0.05 && fabs(P[12]) < 1e-4 && fabs(P[13]) < 1e-4 && fabs(P[14] + 1.0) < 1e-4 && fabs(P[15]) < 1e-4))
+        return 0;
+    eng_mb_mul4(P, V, PV);
+    double big = 1.0, err = 0.0;
+    for (int i = 0; i < 16; i++) { if (fabs(X[i]) > big) big = fabs(X[i]); const double e = fabs(PV[i] - X[i]); if (e > err) err = e; }
+    if (!(err <= 1e-3 * big)) return 0;
+    memcpy(vp, X, sizeof X);
+    return 1;
+}
+/* Where guest ndc (x, y, z) lands in the previous view, through M; 0 = behind it. */
+static int eng_mb_move(const double* M, double x, double y, double z, double* d)
+{
+    const double v[4] = { x, y, z, 1.0 };
+    double q[4];
+    for (int r = 0; r < 4; r++) q[r] = M[r * 4] * v[0] + M[r * 4 + 1] * v[1] + M[r * 4 + 2] * v[2] + M[r * 4 + 3] * v[3];
+    if (q[3] <= 1e-9) return 0;
+    const double dx = q[0] / q[3] - x, dy = q[1] / q[3] - y;
+    *d = sqrt(dx * dx + dy * dy);
+    return 1;
+}
+static void eng_mb_after_draw(u32 target, u32 zslot, int ztest, const float* xf)
+{
+    if (target >= g.n_surfaces) return;
+    const eng_surface* su = &g.surfaces[target];
+    if (ztest && zslot != ENG_INVALID && su->w != su->h) {
+        double vp[16];
+        if (s_mb_test == 0.0f && !eng_mb_camera(vp)) return;
+        if (s_mb_test == 0.0f) memcpy(s_mb.vp, vp, sizeof vp);
+        memcpy(s_mb.xf, xf, sizeof s_mb.xf);
+        s_mb.zh = g.zdepths[zslot].handle; s_mb.sw = su->w; s_mb.sh = su->h;
+        s_mb.cam = 1;
+        return;
+    }
+    /* the composite: a draw at the presented size (the display buffers alternate: the size, not the surface) */
+    const int shown = su->handle && (s_mb_test != 0.0f ? su->handle == s_mb.present_h : (su->w == s_mb.pw && su->h == s_mb.ph));
+    if (s_mb_test != 0.0f && zslot != ENG_INVALID && !s_mb.cam && !shown) {   /* (test) any depth */
+        static const float id[8] = { 1, 1, 1, 0, 0, 0, 0, 0 };
+        memcpy(s_mb.xf, id, sizeof id);
+        s_mb.zh = g.zdepths[zslot].handle; s_mb.sw = su->w; s_mb.sh = su->h; s_mb.cam = 1;
+        return;
+    }
+    if (!s_mb.cam || ztest || !shown) return;
+    s_mb.cam = 0; s_mb.seen = 1;
+    if (s_mb_test != 0.0f) {   /* a perspective camera, turned by s_mb_test degrees about y since the last frame */
+        const double a = s_mb_test * 3.14159265358979 / 180.0, ca = cos(a), sa = sin(a);
+        const double P[16] = { 1.546, 0, 0, 0,  0, 2.748, 0, 0,  0, 0, -1, -0.1,  0, 0, -1, 0 };
+        const double R[16] = { ca, 0, sa, 0,  0, 1, 0, 0,  -sa, 0, ca, 0,  0, 0, 0, 1 };
+        memcpy(s_mb.vp, P, sizeof P);
+        eng_mb_mul4(P, R, s_mb.prev); s_mb.prev_ok = 1;
+    }
+    int done = 0;
+    if (s_mb.prev_ok && g.be->motion_blur && s_mb.zh) {
+        double inv[16], M[16];
+        if (eng_mb_inv4(s_mb.vp, inv)) {
+            eng_mb_mul4(s_mb.prev, inv, M);
+            /* a cut: any of 9 points (two depths) moving more than 0.6 ndc = 30% of the screen */
+            double worst = 0.0; int behind = 0;
+            for (int i = 0; i < 9 && !behind; i++) for (int j = 0; j < 2; j++) {
+                const double x = (i % 3 - 1) * 0.6, y = (i / 3 - 1) * 0.6, zz = j ? 0.999 : 0.9;
+                double d; if (!eng_mb_move(M, x, y, zz, &d)) { behind = 1; break; } if (d > worst) worst = d; }
+            if (behind || worst > 0.6) s_mb.cuts++;
+            else {
+                float prm[26];
+                for (int i = 0; i < 16; i++) prm[i] = (float)M[i];
+                prm[16] = s_mb.xf[0]; prm[17] = s_mb.xf[1]; prm[18] = s_mb.xf[4]; prm[19] = s_mb.xf[5];
+                prm[20] = s_mb.xf[2] != 0.0f ? s_mb.xf[2] : 1.0f; prm[21] = s_mb.xf[6];
+                prm[22] = (float)s_mb_amt / 100.0f; prm[23] = getenv("PS3RECOMP_MOTION_BLUR_RED") ? -1.0f : 0.04f;
+                prm[24] = (float)s_mb.sw; prm[25] = (float)s_mb.sh;
+                done = g.be->motion_blur(g.be->user, su->handle, s_mb.zh, prm, 26);
+                if (s_kz_step_on) fprintf(stderr, "[mblur] stepped frame %u: blur on surface %08X (handle %u, depth %u) -> %d\n",
+                                          g.frames, su->offset, su->handle, s_mb.zh, done);
+                if (done) s_mb.applied++; else s_mb.fails++;
+            }
+        }
+    }
+    if (s_mb_test == 0.0f) { memcpy(s_mb.prev, s_mb.vp, sizeof s_mb.vp); s_mb.prev_ok = 1; }
+}
+/* At the present: the next frame's target; a frame without a scene drops the previous camera. */
+static void eng_mb_frame(u32 handle, u32 w, u32 h)
+{
+    s_mb.pw = w; s_mb.ph = h;
+    if (handle != s_mb.present_h) { s_mb.present_h2 = s_mb.present_h; s_mb.present_h = handle; }
+    if (!s_mb.seen) s_mb.prev_ok = 0;
+    s_mb.seen = 0; s_mb.cam = 0;
+    extern unsigned long long ps3_ms_now(void);
+    const unsigned long long now = ps3_ms_now();
+    if (now - s_mb.last_log >= 10000ull) {
+        if (s_mb.last_log) fprintf(stderr, "[mblur] 10 s: %llu frames blurred, %llu cuts skipped, %llu not done (strength %d%%%s)\n",
+                                   s_mb.applied, s_mb.cuts, s_mb.fails, s_mb_amt, s_mb_test != 0.0f ? ", TEST camera" : "");
+        s_mb.applied = s_mb.cuts = s_mb.fails = 0; s_mb.last_log = now;
+    }
+}
+volatile int g_rsx_step_key;   /* F8 (rsx_vulkan_backend.c): step the next frame (KZ_STEP_*) */
 #include "rsx_draw_fast.inc"    /* (fastdraw) PS3RECOMP_ENG_FASTDRAW */
 
 static void sink_end_body(void* user, const rsx_dispatch* r)
@@ -8733,27 +8914,76 @@ static void sink_end_body(void* user, const rsx_dispatch* r)
         g.be->draw(g.be->user, topology, dc.verts, uploaded, layout.stride,
                    indexed ? g.indices : NULL, indexed ? n_draw : 0);
     DL_MARK_DRAW1();
+    if (__builtin_expect(__atomic_load_n(&s_mb_amt, __ATOMIC_RELAXED) != 0, 0)) {   /* (2026-12-25) PS3RECOMP_MOTION_BLUR */
+        if (s_mb_amt < 0) {
+            const char* e = getenv("PS3RECOMP_MOTION_BLUR"); const char* t = getenv("PS3RECOMP_MOTION_BLUR_TEST");
+            const int a = e ? atoi(e) : 0;
+            s_mb_amt = a < 0 ? 0 : a > 100 ? 100 : a;
+            s_mb_test = t ? (float)atof(t) : 0.0f;
+            if (s_mb_amt) fprintf(stderr, "[mblur] camera motion blur on: strength %d%%%s\n", s_mb_amt,
+                                  s_mb_test != 0.0f ? " (TEST: a turning camera on every frame)" : "");
+        }
+        if (s_mb_amt) eng_mb_after_draw(target, zslot, rs.depth_test, xf);
+    }
     DS_MARK(ns_draw);
     /* (Kenzan) KZ_STEP_TRIGGER=<file> (+ KZ_STEP_DIR): when the file appears, the next whole frame
      * is stepped -- after every draw, its colour target read back (1/4 size, PPM) with one line per
      * draw in index.txt: program hashes, target, blend, texture 0. The draw that puts something on
      * screen is then the first image that shows it (a RenderDoc-style frame step, from the engine). */
+    /* (Dead Souls, 2026-12-25) F8 (g_rsx_step_key, the Vulkan backend's keys) steps a frame too, into its own
+     * folder (KZ_STEP_DIR, default ./captures: frame_<date>); with it, per draw, the 512 vertex constants
+     * (NN_consts.bin, 8 KB a draw in index order), each vertex program once (NN_vp_<hash>.bin), and in the index the
+     * depth test/write, the depth target, the viewport and the program's start. The frame takes seconds. */
     { static const char* tf = (const char*)-1; static const char* dir; static u32 lastf = ~0u, armf; static int seq, dn; static FILE* ix;
-      if (tf == (const char*)-1) { tf = getenv("KZ_STEP_TRIGGER"); dir = getenv("KZ_STEP_DIR"); if (!dir) dir = "."; }
-      if (tf) {
+      static FILE* cx; static char sd[640]; static u64 vseen[256]; static u32 nvseen;
+      if (tf == (const char*)-1) { tf = getenv("KZ_STEP_TRIGGER"); dir = getenv("KZ_STEP_DIR"); if (!dir) dir = tf ? "." : "captures"; }
+      { static long at = -2; if (at == -2) { const char* e = getenv("KZ_STEP_AT"); at = e ? atol(e) : -1; }   /* (a test: F8 at that frame) */
+        if (at >= 0 && g.frames == (u32)at) { g_rsx_step_key = 1; at = -1; } }
+      if (tf || g_rsx_step_key || s_kz_step_on) {
           if (g.frames != lastf) { lastf = g.frames; static u32 poll;
-              if (s_kz_step_on && g.frames > armf) { s_kz_step_on = 0; if (ix) { fclose(ix); ix = NULL; }
-                  fprintf(stderr, "[kzstep] frame %u stepped: %d draws -> %s\n", armf, dn, dir); }
-              if (!s_kz_step_on && (poll++ & 15u) == 0 && access(tf, F_OK) == 0) {
-                  remove(tf); s_kz_step_on = 1; armf = g.frames + 1u; seq++; dn = 0; } }
+              if (s_kz_step_on && g.frames > armf) { s_kz_step_on = 0; if (ix) { fclose(ix); ix = NULL; } if (cx) { fclose(cx); cx = NULL; }
+                  fprintf(stderr, "[kzstep] frame %u stepped: %d draws -> %s\n", armf, dn, sd);
+                  vk_overlay_notice("Frame captured (F8)"); }
+              int go = 0;
+              if (!s_kz_step_on && g_rsx_step_key) { g_rsx_step_key = 0; go = 2; }   /* F8: a folder of its own */
+              else if (!s_kz_step_on && tf && (poll++ & 15u) == 0 && access(tf, F_OK) == 0) { remove(tf); go = 1; }
+              if (go) {
+                  s_kz_step_on = 1; armf = g.frames + 1u; seq++; dn = 0; nvseen = 0;
+                  if (go == 1) snprintf(sd, sizeof sd, "%s", dir);
+                  else {
+                      const time_t now = time(NULL); struct tm tmv; char ts[32];
+#ifdef _WIN32
+                      localtime_s(&tmv, &now); _mkdir(dir);
+#else
+                      localtime_r(&now, &tmv); mkdir(dir, 0755);
+#endif
+                      strftime(ts, sizeof ts, "%Y%m%d-%H%M%S", &tmv);
+                      snprintf(sd, sizeof sd, "%s/frame_%s", dir, ts);
+#ifdef _WIN32
+                      _mkdir(sd);
+#else
+                      mkdir(sd, 0755);
+#endif
+                  }
+                  fprintf(stderr, "[kzstep] F8: stepping frame %u into %s\n", armf, sd);
+              } }
           if (s_kz_step_on && g.frames == armf && g.be->readback) {
               const u32 si = target < g.n_surfaces ? target : ENG_INVALID;   /* targets[] are surface slots */
               const u32 rb_handle = si != ENG_INVALID ? g.surfaces[si].handle : 0;
               const u32 skq = si != ENG_INVALID && g.surfaces[si].kq ? g.surfaces[si].kq : 4u;
               const u32 w = si != ENG_INVALID ? g.surfaces[si].w * skq / 4u : 0, h = si != ENG_INVALID ? g.surfaces[si].h * skq / 4u : 0;
               dn++;
-              if (!ix) { char ip[700]; snprintf(ip, sizeof ip, "%s/%02d_index.txt", dir, seq); ix = fopen(ip, "w"); }
+              if (!ix) { char ip[700]; snprintf(ip, sizeof ip, "%s/%02d_index.txt", sd, seq); ix = fopen(ip, "w"); }
+              if (!cx) { char ip[700]; snprintf(ip, sizeof ip, "%s/%02d_consts.bin", sd, seq); cx = fopen(ip, "wb"); }
+              if (cx) fwrite(g.rsx.constants, 1, RSX_DSP_NUM_CONSTANTS * 16u, cx);
               const eng_vp_memo* svm = NULL; const eng_fp_memo* sfm = NULL; eng_guest_programs(&svm, &sfm);
+              if (svm) { u32 k = 0; while (k < nvseen && vseen[k] != svm->hash) k++;
+                  if (k == nvseen && nvseen < 256u) { vseen[nvseen++] = svm->hash; char vpth[700];
+                      snprintf(vpth, sizeof vpth, "%s/%02d_vp_%016llx.bin", sd, seq, (unsigned long long)svm->hash);
+                      FILE* vf = fopen(vpth, "wb"); if (vf) { fwrite(svm->bytes, 1, (size_t)svm->instrs * 16u, vf); fclose(vf); } } }
+              if (ix) fprintf(ix, "%04d ztest %d zwrite %d zeta %08X vps %g %g %g vpt %g %g %g vp_start %u vp_instrs %u | ",
+                              dn, rs.depth_test, rs.depth_write, sf.zeta_offset, vp.scale[0], vp.scale[1], vp.scale[2],
+                              vp.translate[0], vp.translate[1], vp.translate[2], svm ? svm->start : 0u, svm ? svm->instrs : 0u);
               rsx_dsp_texture st0, st1; rsx_dsp_get_texture(&g.rsx, 0u, &st0); rsx_dsp_get_texture(&g.rsx, 1u, &st1);
               if (ix) fprintf(ix, "%04d fp %016llx vp %016llx c0 %08X %ux%u n %u blend %X %08X/%08X tex0 %s%08X fmt %02X %ux%u tex1 %s%08X fmt %02X %ux%u remap %05X/%05X\n",
                               dn, sfm ? (unsigned long long)sfm->structural : 0ull, svm ? (unsigned long long)svm->hash : 0ull,
@@ -8765,21 +8995,21 @@ static void sink_end_body(void* user, const rsx_dispatch* r)
                   if (!tt->enabled || (tt->format & 0x9Fu) != 0x8Bu || tt->width * tt->height > 1024u * 1024u) continue;
                   const u32 nb = tt->width * tt->height * 2u;
                   const u8* tb = eng_guest_ptr(NULL, tt->location, tt->offset, nb);
-                  char tp[700]; snprintf(tp, sizeof tp, "%s/%02d_%04d_u%u_g8b8_%ux%u.bin", dir, seq, dn, un, tt->width, tt->height);
+                  char tp[700]; snprintf(tp, sizeof tp, "%s/%02d_%04d_u%u_g8b8_%ux%u.bin", sd, seq, dn, un, tt->width, tt->height);
                   FILE* tf2 = tb ? fopen(tp, "wb") : NULL; if (tf2) { fwrite(tb, 1, nb, tf2); fclose(tf2); }
               }
               u8* px = (w && h) ? (u8*)malloc((size_t)w * h * 4) : NULL;
               if (px) {
                   g.be->submit_and_wait(g.be->user, RSX_BE_FLUSH_GUEST_REFERENCE);
                   g.be->readback(g.be->user, rb_handle, 0, 0, w, h, px, w * 4);
-                  char pp[700]; snprintf(pp, sizeof pp, "%s/%02d_%04d_%08X.ppm", dir, seq, dn, sf.color_offset[0]);
+                  char pp[700]; snprintf(pp, sizeof pp, "%s/%02d_%04d_%08X.ppm", sd, seq, dn, sf.color_offset[0]);
                   FILE* f = fopen(pp, "wb");
                   const u32 dq = w <= 512u ? 1u : 4u;   /* (Dead Souls) small targets at full size */
                   if (f) { const u32 ow = w / dq, oh = h / dq; fprintf(f, "P6 %u %u 255\n", ow, oh);
                       for (u32 y = 0; y < oh; y++) for (u32 x = 0; x < ow; x++) fwrite(px + ((size_t)(y * dq) * w + x * dq) * 4, 1, 3, f);
                       fclose(f); }
                   /* (Dead Souls) the alpha channel too, as a grey image (_a.pgm): passes that carry a mask there */
-                  snprintf(pp, sizeof pp, "%s/%02d_%04d_%08X_a.pgm", dir, seq, dn, sf.color_offset[0]);
+                  snprintf(pp, sizeof pp, "%s/%02d_%04d_%08X_a.pgm", sd, seq, dn, sf.color_offset[0]);
                   f = fopen(pp, "wb");
                   if (f) { const u32 ow = w / dq, oh = h / dq; fprintf(f, "P5 %u %u 255\n", ow, oh);
                       for (u32 y = 0; y < oh; y++) for (u32 x = 0; x < ow; x++) fputc(px[((size_t)(y * dq) * w + x * dq) * 4 + 3], f);
@@ -9145,6 +9375,7 @@ static void eng_present(u32 buffer_id)
                                             g.frames, (unsigned)s_hud_slice, bars ? "BARS (frame judged overlay-only)" : "3D frame", (unsigned)s_hud_seen, (int)s_hud_after, g.guest_draws); last = bars; } }
         g.be->set_hud(g.be->user, bars ? 3 : 4, 0);
     }
+    if (__atomic_load_n(&s_mb_amt, __ATOMIC_RELAXED) > 0) eng_mb_frame(g.surfaces[target].handle, g.surfaces[target].w, g.surfaces[target].h);   /* (2026-12-25) PS3RECOMP_MOTION_BLUR */
     { const u64 t = eng_ds_now();
       g.be->present(g.be->user, g.surfaces[target].handle);
       const int src = s_present_src;
@@ -9384,6 +9615,7 @@ int rsx_draw_engine_init(u32 width, u32 height)
     /* The game's post effects the PC menu turns off (ENG_DOF_BLEND_FP). */
     ps3_setting_register("PS3RECOMP_DOF", eng_fx_dof_apply);
     ps3_setting_register("PS3RECOMP_EDGE_BLUR", eng_fx_edge_apply);
+    ps3_setting_register("PS3RECOMP_MOTION_BLUR", eng_mb_apply);   /* (2026-12-25) live, the Graphics page */
     ps3_setting_register("PS3RECOMP_SOFT_SHADOWS", eng_soft_shadows_apply);   /* Lighting page */
     /* The PC menu's Effects page: effects resolution and texture packs. */
     eng_fxres_init();

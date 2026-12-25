@@ -135,6 +135,7 @@ static u32 bt_color_target_create(void* u, rsx_be_format fmt, u32 w, u32 h, cons
 static u32 bt_depth_target_create(void* u, u32 w, u32 h) { (void)u; bt_forget(); vk_tq_sync(); return s_bt_real.depth_target_create(s_bt_real.user, w, h); }
 static u32 bt_depth_snapshot(void* u, u32 depth, u32 w, u32 h) { (void)u; bt_forget(); vk_tq_sync(); return s_bt_real.depth_snapshot(s_bt_real.user, depth, w, h); }
 static u32 bt_color_snapshot(void* u, u32 surface) { (void)u; bt_forget(); vk_tq_sync(); return s_bt_real.color_snapshot(s_bt_real.user, surface); }
+static int bt_motion_blur(void* u, u32 color, u32 depth, const float* prm, u32 n) { (void)u; bt_forget(); vk_tq_sync(); return s_bt_real.motion_blur(s_bt_real.user, color, depth, prm, n); }
 /* (fx12) PS3RECOMP_FX_GLOW */
 static u32 bt_color_target_create_guest(void* u, rsx_be_format fmt, u32 w, u32 h, const void* seed, u32 seed_row_bytes)
 { (void)u; bt_forget(); vk_tq_sync(); return s_bt_real.color_target_create_guest(s_bt_real.user, fmt, w, h, seed, seed_row_bytes); }
@@ -513,7 +514,7 @@ static const rsx_draw_backend* vk_bt_install(const rsx_draw_backend* real)
 #define BT_SET(name) if (real->name) s_bt_be.name = bt_##name;
     BT_SET(submit_and_wait) BT_SET(texture_create) BT_SET(texture_upload) BT_SET(texture_release)
     BT_SET(color_target_create) BT_SET(color_target_release) BT_SET(surface_view)
-    BT_SET(depth_target_create) BT_SET(depth_target_release) BT_SET(depth_snapshot) BT_SET(color_snapshot)
+    BT_SET(depth_target_create) BT_SET(depth_target_release) BT_SET(depth_snapshot) BT_SET(color_snapshot) BT_SET(motion_blur)
     BT_SET(color_target_create_guest) BT_SET(color_reduce)   /* (fx12) */
     BT_SET(depth_snapshot_rgba8) BT_SET(pipeline_create) BT_SET(pipeline_release)
     BT_SET(bind_targets) BT_SET(bind_pipeline) BT_SET(bind_vs_constants) BT_SET(bind_ps_constants)

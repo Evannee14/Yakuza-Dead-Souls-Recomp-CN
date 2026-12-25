@@ -493,4 +493,51 @@ static const char kVkDepthR32FS[] =
 "layout(location = 0) out float o;\n"
 "void main() { o = texelFetch(zt, ivec2(gl_FragCoord.xy), 0).r; }\n";
 
+/* (2026-12-25) PS3RECOMP_MOTION_BLUR (vk_eng_motion_blur): camera motion
+ * blur on the finished 3D picture, before the game draws its HUD over it.
+ * Binding 0: m[4] = the rows of previous view-projection x inverse(current),
+ * map = (sx, sy, ox, oy) the guest viewport as the engine hands it to the
+ * vertex stage (host x = sx * ndc.x + ox; host y = -(sy * ndc.y + oy), the
+ * HLSL front end's Y flip), zp = (z scale, z offset, strength, max length in
+ * uv), sz = (target w, h, depth w, h in texels). Binding 1 a copy of the
+ * target, binding 2 the scene's depth (the depth view, as stored: z * scale +
+ * offset). Per pixel: its point from the depth, where the previous camera
+ * saw it, and 13 taps along that motion, centred, their spacing shifted per pixel
+ * (interleaved gradient noise, Jimenez 2014) so the taps make grain, not copies.
+ * Alpha kept. zp.w < 0 (PS3RECOMP_MOTION_BLUR_RED, a diagnostic): red where it ran. */
+static const char kVkMotionBlurFS[] =
+"#version 450\n"
+"layout(std140, set = 0, binding = 0) uniform MbP { vec4 m[4]; vec4 map; vec4 zp; vec4 sz; } p;\n"
+"layout(set = 0, binding = 1) uniform sampler2D src;\n"
+"layout(set = 0, binding = 2) uniform sampler2D zt;\n"
+"layout(location = 0) out vec4 o;\n"
+"void main() {\n"
+"    ivec2 P = ivec2(gl_FragCoord.xy);\n"
+"    ivec2 hi = ivec2(p.sz.xy) - 1;\n"
+"    vec2 uv = gl_FragCoord.xy / p.sz.xy;\n"
+"    vec4 c0 = texelFetch(src, P, 0);\n"
+"    if (p.zp.w < 0.0) { o = vec4(1.0, 0.0, 0.0, 1.0); return; }   /* (diagnostic) */\n"
+"    ivec2 zq = clamp(ivec2(uv * p.sz.zw), ivec2(0), ivec2(p.sz.zw) - 1);\n"
+"    float d = texelFetch(zt, zq, 0).r;\n"
+"    vec4 n = vec4(((2.0 * uv.x - 1.0) - p.map.z) / p.map.x,\n"
+"                  ((1.0 - 2.0 * uv.y) - p.map.w) / p.map.y,\n"
+"                  (d - p.zp.y) / p.zp.x, 1.0);\n"
+"    vec4 q = vec4(dot(p.m[0], n), dot(p.m[1], n), dot(p.m[2], n), dot(p.m[3], n));\n"
+"    if (q.w <= 1e-6) { o = c0; return; }\n"
+"    vec2 pn = q.xy / q.w;\n"
+"    vec2 puv = vec2((pn.x * p.map.x + p.map.z + 1.0) * 0.5, (1.0 - (pn.y * p.map.y + p.map.w)) * 0.5);\n"
+"    vec2 v = (uv - puv) * p.zp.z;\n"
+"    float L = length(v);\n"
+"    if (L > p.zp.w) v *= p.zp.w / L;\n"
+"    if (length(v * p.sz.xy) < 0.75) { o = c0; return; }\n"
+"    vec3 acc = c0.rgb;\n"
+"    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;\n"
+"    for (int k = 1; k <= 6; k++) {\n"
+"        vec2 t = v * ((float(k) + j) / 12.0);\n"
+"        acc += texelFetch(src, clamp(ivec2((uv + t) * p.sz.xy), ivec2(0), hi), 0).rgb;\n"
+"        acc += texelFetch(src, clamp(ivec2((uv - t) * p.sz.xy), ivec2(0), hi), 0).rgb;\n"
+"    }\n"
+"    o = vec4(acc / 13.0, c0.a);\n"
+"}\n";
+
 #endif /* PS3RECOMP_RSX_VK_PASSES_GLSL_H */
