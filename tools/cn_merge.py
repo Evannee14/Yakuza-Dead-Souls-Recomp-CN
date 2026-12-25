@@ -624,6 +624,43 @@ TABLE_KEYS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tra
 KEYS = None   # {(table, column): {English key: the bytes our text patch gives that program string}}, from --eboot
 
 
+# ---- the street objects' names (data/reactive_obj/robj_parameter.rop, "armp") ------------------------------
+# Fixed-size records, the same layout in all three versions; each object's display name (the HUD shows it when
+# the player picks the object up: Garbage Pail, Red Bicycle) follows eight ff bytes, zero padded. The US release
+# changed only those names; the patch translated them (and the developers' names, which the US left Japanese
+# and which stay so here). Each name the patch translated goes into the US file at the same place.
+
+ROP_FILES = {"data/reactive_obj/robj_parameter.rop"}
+
+
+def merge_rop(us_b, jp_b, cn_b, stats):
+    if not (len(us_b) == len(jp_b) == len(cn_b)) or us_b[:4] != b"armp":
+        raise ValueError("robj_parameter.rop: not the layout this merge knows")
+    out = bytearray(us_b)
+    s = 8
+    while True:
+        s = jp_b.find(b"\xff" * 8, s)
+        if s < 0:
+            break
+        s += 8
+        while s < len(jp_b) and jp_b[s] == 0xFF:
+            s += 1
+        if not all(x[s - 8:s] == b"\xff" * 8 for x in (us_b, cn_b)) or jp_b[s] == 0:
+            continue
+        ends = [x.index(b"\0", s) for x in (jp_b, us_b, cn_b)]
+        e = max(ends)
+        if any(any(x[n:e]) for x, n in zip((jp_b, us_b, cn_b), ends)):
+            continue                      # not a zero-padded name: leave it
+        j, u, c = (x[s:n] for x, n in zip((jp_b, us_b, cn_b), ends))
+        if take_cn(c, j) and c != u:
+            out[s:e] = c + bytes(e - s - len(c))
+            stats["names taken from CN"] += 1
+        elif u:
+            stats["names kept (US)"] += 1
+        s = e
+    return bytes(out)
+
+
 def load_keys(eboot):
     """translation/cn/table_keys.tsv against the US EBOOT and our menu tables (make_patch.py)"""
     global KEYS
@@ -898,6 +935,10 @@ def main():
             s = Counter()
             data = merge_tbl(us_b, jp_b, cn_b, s, rel)
             how = "merged column table: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
+        elif rel.lower() in ROP_FILES and jp_b and jp_b != us_b:
+            s = Counter()
+            data = merge_rop(us_b, jp_b, cn_b, s)
+            how = "merged object names: " + ", ".join(f"{k} {v}" for k, v in sorted(s.items()))
         elif rel.lower() in SKEL_FILES and jp_b and jp_b != us_b:
             s = Counter()
             data = merge_skel(us_b, jp_b, cn_b, s)
