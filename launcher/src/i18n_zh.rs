@@ -323,7 +323,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("The game will start in Japanese.", "游戏将以日文启动。"),
     ("Install the game from your ISO →", "用你的 ISO 安装游戏 →"),
     ("中文 (Chinese)", "中文"),
-    ("Chinese translation by 美希命 (text, font and art), used with their permission. Your saves work in both languages.", "中文汉化：美希命（文本、字库和图片），经其许可使用。存档在两种语言下通用。"),
+    ("Chinese translation by 美希命 (text, font and art), used with their permission.", "中文汉化：美希命（文本、字库和图片），经其许可使用。"),
     ("Chinese is 美希命's translation of the Japanese release, carried over to the US game. Point to their Chinese patch v2 (the update PKG for BLJM60316): the launcher builds the Chinese files from it and your installed game (about 1.1 GB, a minute or two). Your game files are not changed.", "中文版是美希命为日版制作的汉化，移植到了美版游戏上。请选择其汉化补丁 v2（BLJM60316 的更新 PKG）：启动器会用它和已安装的游戏生成中文文件（约 1.1 GB，需一两分钟）。你的游戏文件不会被修改。"),
     ("To build the Chinese files again (another copy of the patch, or after reinstalling the game), point to the PKG.", "如需重新生成中文文件（换一份补丁，或重新安装游戏之后），请选择 PKG。"),
     ("Chinese patch (PKG)", "汉化补丁（PKG）"),

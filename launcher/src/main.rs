@@ -633,7 +633,10 @@ impl eframe::App for App {
                         }
                         let shading = self.shader_job.as_ref().map(|j| j.running()).unwrap_or(false);
                         let verifying = verify_running(self);
-                        let can = self.st_game.ok && self.st_port.ok && self.game.is_none() && !shading && !verifying;
+                        if self.st_game.ok && !self.st_lang.ok {
+                            chip(ui, &self.st_lang);
+                        }
+                        let can = self.st_game.ok && self.st_port.ok && self.st_lang.ok && self.game.is_none() && !shading && !verifying;
                         let label = if self.game.is_some() { "PLAYING…" } else if verifying { "CHECKING…" }
                                     else if shading { "COMPILING…" } else { "PLAY" };
                         if play_button(ui, label, can).clicked() {
@@ -777,8 +780,8 @@ fn home(ui: &mut egui::Ui, app: &mut App) {
     });
 }
 
-/// Home's Language card (Chinese edition): English (the US game) or Chinese (美希命's translation, built once from
-/// their PKG and the installed game, chinese.rs).
+/// Home's Language card (Chinese edition, Chinese only): 美希命's translation, built once from
+/// their PKG and the installed game (chinese.rs).
 // the Chinese patch's page (the translator is credited in README.md)
 const CN_PATCH_URL: &str = "https://www.bilibili.com/video/BV1Nu4T6eEWs/";
 
@@ -793,17 +796,9 @@ fn language_card(ui: &mut egui::Ui, app: &mut App) {
     section(ui, "Language");
     card(ui, |ui| {
         status_line(ui, &app.st_lang);
-        ui.horizontal(|ui| {
-            for (l, label) in [(lang::Lang::En, "English"), (lang::Lang::Cn, "中文 (Chinese)")] {
-                let on = cur == l || (l == lang::Lang::En && cur == lang::Lang::Jp);
-                let b = egui::Button::new(RichText::new(label).size(15.0)).selected(on);
-                if ui.add_enabled(!running && !on, b).clicked() {
-                    app.switch_lang(l);
-                }
-            }
-        });
-        ui.label(RichText::new("Chinese translation by 美希命 (text, font and art), used with their permission. Your saves \
-            work in both languages.").color(MUTED).size(13.5));
+        // (2026-12-25) no English button: this edition is Chinese only (lang::get)
+        ui.label(RichText::new("Chinese translation by 美希命 (text, font and art), used with their permission.")
+            .color(MUTED).size(13.5));
         ui.hyperlink_to(RichText::new("Get the Chinese patch from the translator's page →").size(14.0), CN_PATCH_URL);
         // the PKG field: when asked, when Chinese is on (to build again), and when its files are out of date
         if app.lang_ask == Some(lang::Lang::Cn) || cur == lang::Lang::Cn {
@@ -1584,7 +1579,7 @@ fn play_direct() -> Option<String> {
     let lay = layout::Layout::detect(find_root());
     let root = lay.data.clone();
     let s = Settings::load(&root);
-    if !checks::game(&root).ok || !checks::port(&lay, &s.fps).ok {
+    if !checks::game(&root).ok || !checks::port(&lay, &s.fps).ok || !checks::language(&lay).ok {
         return Some(String::new());
     }
     if let Some((false, _)) = verify::last_result(&root) {

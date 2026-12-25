@@ -2,12 +2,12 @@
   <img src="packaging/linux/deadsouls.png" width="160" alt="Dead Souls Recomp logo">
 </p>
 
-<h1 align="center">如龙 OF THE END PC 移植版 · 中英双语<br>Yakuza: Dead Souls Recomp · Chinese / English</h1>
+<h1 align="center">如龙 OF THE END PC 移植版 · 中文版<br>Yakuza: Dead Souls Recomp · Chinese edition</h1>
 
-《如龙 OF THE END》（美版名 *Yakuza: Dead Souls*，PS3，日版 2011 年 · 美版 2012 年）重编译为原生 PC 程序，游戏时无需模拟器，支持 **中文、英文**。
+《如龙 OF THE END》（美版名 *Yakuza: Dead Souls*，PS3，日版 2011 年 · 美版 2012 年）重编译为原生 PC 程序，游戏时无需模拟器，游戏为 **中文**。英文请使用上游的原版。
 
 *Yakuza: Dead Souls (Ryu ga Gotoku OF THE END, PS3, 2011 in Japan, 2012 in the US), recompiled into a native PC program, no emulator while
-you play, in **Chinese or English**.*
+you play, in **Chinese**. For English, use upstream's original build.*
 
 本项目是 [IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
 的分支，在原项目基础上加入中文支持。原项目的完整说明（构建方法、技术细节等）见 [README_UPSTREAM.md](README_UPSTREAM.md)
@@ -63,15 +63,17 @@ boot screens show the Japanese logo. Your game files are not changed.*
 
 *The programs are not code-signed: if SmartScreen warns, choose More info → Run anyway.*
 
-## 切换语言 · Languages
+## 语言 · Language
 
-游戏语言在启动器“主页 → 语言”中切换（中文 / 英文），下次启动游戏时生效，存档在两种语言下通用。中文文件只需生成一次，放在游戏旁边，
+本版只提供中文：生成中文文件后才能开始游戏。英文请使用 [上游的原版](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
+（游戏会把数据复制到虚拟硬盘，中文版的这份副本是中文的，因此本版不再提供英文选项）。中文文件只需生成一次，放在游戏旁边，
 不会修改游戏文件；重新安装游戏后需再生成一次。启动器界面的语言用右下角的“中文 / English”按钮切换。
 
-*Switch the game's language (Chinese / English) on the launcher's Home page; it takes effect the next time the
-game starts, and saves work in both languages. The Chinese files are built once, beside the game, without changing
-the game's files; build them again after reinstalling the game. The launcher's own language is the
-"中文 / English" button at the bottom right.*
+*This edition is Chinese only: the game starts once the Chinese files are built. For English, use
+[upstream's original build](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp) (the game copies its data
+to its virtual HDD, and in this edition that copy is Chinese, so there is no English option). The Chinese files are
+built once, beside the game, without changing the game's files; build them again after reinstalling the game. The
+launcher's own language is the "中文 / English" button at the bottom right.*
 
 ## 更新 · Updates
 

@@ -33,6 +33,12 @@ pub enum Lang {
 }
 
 pub fn get(data: &Path) -> Lang {
+    // (Chinese edition) Chinese only (user, 2026-12-25): English is upstream's build. An English run here would
+    // also read the game's HDD copy of its data, which the first (Chinese) run made in Chinese.
+    if true {
+        let _ = data;
+        return Lang::Cn;
+    }
     match fs::read_to_string(data.join("language.txt")).map(|s| s.trim().to_lowercase()) {
         Ok(s) if s == "jp" || s == "ja" => Lang::Jp,
         Ok(s) if s == "cn" || s == "zh" => Lang::Cn,
