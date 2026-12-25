@@ -1,0 +1,15 @@
+# Table columns the game matches against strings of its own program: <table><TAB><column><TAB><EBOOT addresses>.
+# The program finds a table's rows by comparing a cell with one of its strings (the US EBOOT's pointer arrays below;
+# the Japanese EBOOT has the same arrays, in Japanese, equal to the Japanese table's cells). So these cells never take
+# the patch's text: each one becomes exactly the text our menu tables (menus/*.txt) give the program string it
+# equals, or stays English where we leave that string English. Otherwise nothing matches: with the patch's 体術
+# against our 体术, the ability list came up empty (2026-12-25).
+#
+# Players Kiryu, Akiyama, Majima, Goda (array at 011238fc)
+data/bootpar/boot.par/ability.bin	0	011238d8,011238e8,011238f4,01123904
+data/bootpar/boot.par/instruction_special.bin	2	011238d8,011238e8,011238f4,01123904
+data/pausepar/pause.par/premium_battle.bin	0	011238d8,011238e8,011238f4,01123904
+# The ability menu's sections (array at 0112dd50: Basic Controls, Focus, Items, Skill, Sharpshooting, Brawling,
+# Abilities, Heat Sniping, Boot Camp) and its two tags (array at 0112dd84: Combat, Basic)
+data/bootpar/boot.par/ability.bin	1	0112dcf4,0112dd04,01125d08,0112dd0c,0112dd14,0112dd24,0112d6f4,0112dd34,0112dd44
+data/bootpar/boot.par/ability.bin	3	0112dd7c,011266cc
