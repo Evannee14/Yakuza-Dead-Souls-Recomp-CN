@@ -48,6 +48,20 @@ ART = cn_art.read_table(cn_art.TABLE)
 # draws them; the US title is one picture of the English logo)
 TAKE_CN = {"data/2d/cse.par/pjz_title.par", "data/2d/cse.par/pjz_title.csb"}
 
+
+def take_whole(full):
+    """True for an archive entry taken whole from the patch's archive: the TAKE_CN list, and the karaoke
+    minigame's lyric lines and song title cards (data/minigame/karaoke.par: 2d_*_ok_*.dds, artwork_back_*.dds).
+    The US shows the lyrics in romaji and the titles and credits in English; the patch left the Japanese ones
+    (same size and format; the minigame's timing files are the same in both releases)."""
+    f = full.lower()
+    if f in TAKE_CN:
+        return True
+    if not f.startswith("data/minigame/karaoke.par/") or not f.endswith(".dds"):
+        return False
+    n = f.rsplit("/", 1)[-1]
+    return n.startswith("artwork_back_") or (n.startswith("2d_") and "_ok_" in n)
+
 ALIGN = 0x800
 
 
@@ -191,10 +205,10 @@ def merge_par(us, jp, cn, where, stats):
             stats["us-only entry"] += 1
             continue
         jj, jc = pj[path], pc[path]
-        if full.lower() in TAKE_CN:
+        if take_whole(full):
             fl, size, _, _ = cn.entries[jc]
             us.set_body(ju, cn.bodies[jc], fl, size)
-            stats["taken from CN (Japanese title screen)"] += 1
+            stats["taken from CN (Japanese title screen, karaoke lyrics)"] += 1
             changed = True
             continue
         # a table the patch left alone still takes our own lines (table_text.tsv: battleparam.bin's HUD words)
