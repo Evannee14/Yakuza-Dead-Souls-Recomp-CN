@@ -810,7 +810,7 @@ fn language_card(ui: &mut egui::Ui, app: &mut App) {
             ui.add_space(6.0);
             if !cn_ready || app.lang_ask == Some(lang::Lang::Cn) {
                 ui.label(RichText::new("Chinese is 美希命's translation of the Japanese release, carried over to the US game. \
-                    Point to their Chinese patch (the update PKG for BLJM60316, \"美希命汉化及更新补丁v1\"): the launcher builds \
+                    Point to their Chinese patch (the update PKG for BLJM60316): the launcher builds \
                     the Chinese files from it and your installed game (about 1.1 GB, a minute or two). Your game files are \
                     not changed.").color(TEXT).size(14.0));
             } else {
