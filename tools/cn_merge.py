@@ -200,6 +200,9 @@ def merge_par(us, jp, cn, where, stats):
         # a table the patch left alone still takes our own lines (table_text.tsv: battleparam.bin's HUD words)
         same = jp.bodies[jj] == cn.bodies[jc] and not any(w.lower() == full.lower() for w, *_ in tsv(TABLE_TEXT))
         if same and not art and not under:
+            if wants_extra(full) and apply_extra(us, ju, full, stats):
+                changed = True
+                continue
             stats["kept (CN unchanged)"] += 1
             continue
         nu, nj, nc = nested(us, ju), nested(jp, jj), nested(cn, jc)
@@ -279,6 +282,53 @@ def auth_extra():
     return _auth_extra
 
 
+def scene_name(where):
+    """the scene a cutscene file belongs to: a010 for data/auth/a010/a010.par/a010_cmn.par/Auth.bin,
+    s1015_hand_npc_01 for data/zact.par/s1015_hand_npc_01/s1015_hand_npc_01.par/s1015_hand_npc_01_cmn.par/Auth.bin"""
+    p = where.replace("\\", "/").split("/")
+    n = p[-2].rsplit(".", 1)[0].lower() if len(p) > 1 else ""
+    return n[:-4] if n.endswith("_cmn") else n
+
+
+def extra_line(name, start):
+    """our line for a US subtitle (auth_extra.txt names a scene in full, or by its number: a010)"""
+    ex = auth_extra()
+    return ex.get((name, start), ex.get((name.split("_")[0], start)))
+
+
+def wants_extra(full):
+    """True when the archive entry `full` is, or holds, a scene auth_extra.txt has lines for"""
+    scenes = {n for n, _ in auth_extra()}
+    for comp in full.lower().replace("\\", "/").split("/"):
+        stem = comp[:-4] if comp.endswith(".par") else comp
+        stem = stem[:-4] if stem.endswith("_cmn") else stem
+        if stem in scenes or (stem.split("_")[0] in scenes and stem[:1] in "abcde"):
+            return True
+    return False
+
+
+def apply_extra(par, j, full, stats):
+    """our lines (auth_extra.txt) into entry j of `par`, in a scene the patch left alone (the US release added
+    the line: the Japanese scene has none, or another one). Returns True when the entry changed."""
+    if full.lower().endswith("auth.bin"):
+        b = par.plain(j)
+        data = merge_auth(b, None, full, stats)
+        if data == b:
+            return False
+        par.set_body(j, data, 0, 0)
+        return True
+    n = nested(par, j)
+    if n is None:
+        return False
+    changed = False
+    for path, k in n.paths().items():
+        if wants_extra(f"{full}/{path}") and apply_extra(n, k, f"{full}/{path}", stats):
+            changed = True
+    if changed:
+        par.set_body(j, n.write(), 0, 0)
+    return changed
+
+
 def auth_subs(b):
     """[(record offset, start, end)] lists, one per subtitle node"""
     out = []
@@ -293,12 +343,13 @@ def auth_subs(b):
 
 
 def merge_auth(us_b, cn_b, where, stats):
-    us_n, cn_n = auth_subs(us_b), auth_subs(cn_b)
+    us_n = auth_subs(us_b)
+    cn_n = auth_subs(cn_b) if cn_b is not None else [[] for _ in us_n]
     if len(us_n) != len(cn_n):
         print(f"  note: {where}: {len(us_n)} US and {len(cn_n)} CN subtitle nodes, kept the US file", file=sys.stderr)
         stats["cutscene kept English (no match)"] += 1
         return us_b
-    name = where.split("/")[-2].split(".")[0].split("_")[0].lower() if "/" in where else ""
+    name = scene_name(where)
     out = bytearray(us_b)
     for un, cn in zip(us_n, cn_n):
         for (r, s, e) in un:
@@ -310,8 +361,8 @@ def merge_auth(us_b, cn_b, where, stats):
             if best is not None and bo >= 0.3 * max(1, e - s):
                 text = cn_b[best[0] + 0x10:best[0] + 0x110].split(b"\0")[0]
                 stats["subtitles from CN"] += 1
-            elif (name, s) in auth_extra():
-                text = auth_extra()[(name, s)]
+            elif extra_line(name, s) is not None:
+                text = extra_line(name, s)
                 stats["subtitles ours (US-only lines)"] += 1
             else:
                 if us_b[r + 0x10]:
@@ -890,6 +941,29 @@ def art_only(us_root, cn_root, done):
             yield pat, cn_art.build(pat, open(us_p, "rb").read(), None, ART, load)
 
 
+def extra_only(us_root, written, stats):
+    """the US cutscene files the patch did not change (or does not have) that hold scenes auth_extra.txt has
+    lines for: (rel, data)"""
+    for d in ("data/auth", "data/zact"):
+        base = os.path.join(us_root, *d.split("/"))
+        if not os.path.isdir(base):
+            continue
+        for r, _, fs in os.walk(base):
+            for f in fs:
+                rel = os.path.relpath(os.path.join(r, f), us_root).replace("\\", "/")
+                if rel.lower() in written or not f.lower().endswith(".par") or not wants_extra(rel):
+                    continue
+                b = open(os.path.join(r, f), "rb").read()
+                if b[:4] != b"PARC":
+                    continue
+                par, changed = Par(b), False
+                for path, j in par.paths().items():
+                    if wants_extra(f"{rel}/{path}") and apply_extra(par, j, f"{rel}/{path}", stats):
+                        changed = True
+                if changed:
+                    yield rel, par.write()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--us", required=True)
@@ -979,6 +1053,16 @@ def main():
         os.replace(dst + ".tmp", dst)
         lines.append(f"write    {rel}: {how}")
     done = {x.lower() for x in files}
+    written = {l.split(":")[0][9:].lower() for l in lines if l.startswith("write    ")}
+    s = Counter()
+    for rel, data in extra_only(a.us, written, s):
+        dst = os.path.join(a.out, "USRDIR", rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(dst + ".tmp", dst)
+        lines.append(f"write    {rel}: the US scene with our subtitles (auth_extra.txt; the patch left it alone)")
+    stats.update(s)
     for rel, data in art_only(a.us, a.cn, done):
         dst = os.path.join(a.out, "USRDIR", rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
