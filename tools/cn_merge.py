@@ -626,9 +626,10 @@ KEYS = None   # {(table, column): {English key: the bytes our text patch gives t
 
 # ---- the street objects' names (data/reactive_obj/robj_parameter.rop, "armp") ------------------------------
 # Fixed-size records, the same layout in all three versions; each object's display name (the HUD shows it when
-# the player picks the object up: Garbage Pail, Red Bicycle) follows eight ff bytes, zero padded. The US release
-# changed only those names; the patch translated them (and the developers' names, which the US left Japanese
-# and which stay so here). Each name the patch translated goes into the US file at the same place.
+# the player picks the object up: Garbage Pail, Red Bicycle) follows a run of ff bytes (eight, seven where the
+# eighth is a value, two before the blasts' names), zero padded. The US release changed only those names; the
+# patch translated them (and the developers' names, which the US left Japanese and which stay so here). Each name
+# the patch translated goes into the US file at the same place; only bytes the US or the patch changed change.
 
 ROP_FILES = {"data/reactive_obj/robj_parameter.rop"}
 
@@ -639,13 +640,13 @@ def merge_rop(us_b, jp_b, cn_b, stats):
     out = bytearray(us_b)
     s = 8
     while True:
-        s = jp_b.find(b"\xff" * 8, s)
+        s = jp_b.find(b"\xff" * 2, s)
         if s < 0:
             break
-        s += 8
+        s += 2
         while s < len(jp_b) and jp_b[s] == 0xFF:
             s += 1
-        if not all(x[s - 8:s] == b"\xff" * 8 for x in (us_b, cn_b)) or jp_b[s] == 0:
+        if s >= len(jp_b) or not all(x[s - 2:s] == b"\xff" * 2 for x in (us_b, cn_b)) or jp_b[s] == 0:
             continue
         ends = [x.index(b"\0", s) for x in (jp_b, us_b, cn_b)]
         e = max(ends)
