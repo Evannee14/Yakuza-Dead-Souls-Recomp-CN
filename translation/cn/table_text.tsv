@@ -3,3 +3,13 @@
 # explanation.bin row 10: "Part I Chapter 2: Cut Off" / "Who are these freaks?! Rgh, guess I've got no choice..."
 data/bootpar/boot.par/explanation.bin	10	0	Chapter1-2
 data/bootpar/boot.par/explanation.bin	10	2	这些怪物到底是怎么回事!?\n可恶，看来别无选择了……
+# battleparam.bin column 2: words the HUD shows in fights, left in Japanese by the patch (its Japanese in brackets).
+# Row 4 "Engine" (エンジン), 5 "Muffler" (マフラー): the points to shoot on a car; 6 "No Target Selected" (ターゲット未選択);
+# 35 "Molotov Cocktail" (火炎瓶, 美希命's item name 燃烧瓶); 36 "Tandem Blast" (連携爆撃) and 37 "Tandem Barrage" (連携乱射), the
+# partner heat actions' prompt (美希命's heat action list: 合作轰炸的精髓, 伙伴连击). Row 7 "Unknown" is English in Japanese too.
+data/bootpar/boot.par/battleparam.bin	4	2	引擎
+data/bootpar/boot.par/battleparam.bin	5	2	排气管
+data/bootpar/boot.par/battleparam.bin	6	2	未选择目标
+data/bootpar/boot.par/battleparam.bin	35	2	燃烧瓶
+data/bootpar/boot.par/battleparam.bin	36	2	合作轰炸
+data/bootpar/boot.par/battleparam.bin	37	2	合作扫射

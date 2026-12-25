@@ -197,7 +197,8 @@ def merge_par(us, jp, cn, where, stats):
             stats["taken from CN (Japanese title screen)"] += 1
             changed = True
             continue
-        same = jp.bodies[jj] == cn.bodies[jc]
+        # a table the patch left alone still takes our own lines (table_text.tsv: battleparam.bin's HUD words)
+        same = jp.bodies[jj] == cn.bodies[jc] and not any(w.lower() == full.lower() for w, *_ in tsv(TABLE_TEXT))
         if same and not art and not under:
             stats["kept (CN unchanged)"] += 1
             continue
