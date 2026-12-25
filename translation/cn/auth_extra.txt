@@ -52,3 +52,460 @@ d340	10330	哎呀，谢天谢地……你没事吧，宝贝？
 d390	450	-快走，快走！\n-不许动！
 # Retreat!
 d390	1076	撤退！
+# ---- Scenes the patch left alone (the US release added the line; the Japanese scene has none). The merge opens
+# them only for these lines. Action scenes and hostess scenes are named in full (data/zact.par/<scene>/...).
+# -- Story cutscenes
+# Akiyama.
+a150	1294	秋山。
+# Nikaido
+c110	340	二阶堂
+# Mr. Kazuma Kiryu
+d030	360	桐生一马先生
+# Sunflower Orphanage
+d030	405	向日葵孤儿院
+# Haruka...
+d260	391	遥……
+# \4,000 for 30 minutes
+e010	20	30分钟 4000日元
+# Our mistake, sir! We've got a \nhuman, ladies! Party of one!
+e010	585	失礼了，先生！姑娘们，\n来了位活人！一位！
+#              \n No Zombies!!
+e010	845	             \n 丧尸谢绝入内！！
+# -- Action scenes (heat actions; zact.par and data/zact)
+# Wonderful!
+e0400_hay_btled	150	太棒了！
+# It ends here!
+e0650_oikake_tukamae	155	到此为止了！
+# It's over!
+e0660_chase_tukamae	155	结束了！
+# Let's go!
+s1010_hand_01	1	上吧！
+# There!
+s1011_hand_01	1	看招！
+# All right!
+s1015_hand_npc_01	1	好嘞！
+# Yes!
+s1016_hand_npc_w_01	1	好！
+# Here we go!
+s1020_mag_01	1	上了！
+# Here goes!
+s1025_mag_npc_01	1	看我的！
+# It's over!
+s1030_assault_01	1	结束了！
+# Get ready!
+s1035_assault_npc_01	1	准备好！
+# All right!
+s1036_assault_npc_w_01	1	好嘞！
+# Get ready!
+s1037_assault_npc_asagi_01	1	准备好！
+# Right there!
+s1040_shot_01	1	就是那儿！
+# Here it comes!
+s1045_shot_npc_01	1	来了！
+# Out of the way!
+s1050_auto_01	1	让开！
+# Let's go!
+s1055_auto_npc_01	1	上吧！
+# Move!
+s1060_anti_01	1	闪开！
+# Rest in peace!
+s1070_gat_01	1	安息吧！
+# Rest in peace!
+s1071_gat_01_yoko	1	安息吧！
+# Goodnight!
+s1075_gat_npc_01	1	晚安！
+# So long!
+s1080_sub_01	1	永别了！
+# Let's do this!
+s1085_sub_npc_01	1	动手吧！
+# Rrgh, move!
+s1090_sniper_01	1	唔，让开！
+# Come on!
+s1095_sniper_npc_01	1	来啊！
+# Here we go!
+s1428_360_sub_gatarm	1	上了！
+# All right!
+s1428_360_sub_gatarm	31	好嘞！
+# Let's go!
+s1428_360_sub_gatarm	65	上吧！
+# Here we go!
+s1429_360_gat_gatarm	1	上了！
+# All right!
+s1429_360_gat_gatarm	31	好嘞！
+# Let's go!
+s1429_360_gat_gatarm	65	上吧！
+# Here we go!
+s1430_360_assa_gat	1	上了！
+# All right!
+s1430_360_assa_gat	31	好嘞！
+# Let's go!
+s1430_360_assa_gat	65	上吧！
+# Here we go!
+s1431_360_assa_2hand	1	上了！
+# All right!
+s1431_360_assa_2hand	31	好嘞！
+# Let's go!
+s1431_360_assa_2hand	65	上吧！
+# Here we go!
+s1432_360_sub_2hand	1	上了！
+# All right!
+s1432_360_sub_2hand	31	好嘞！
+# Let's go!
+s1432_360_sub_2hand	65	上吧！
+# Here we go!
+s1433_360_gat_2hand	1	上了！
+# All right!
+s1433_360_gat_2hand	31	好嘞！
+# Let's go!
+s1433_360_gat_2hand	65	上吧！
+# Here goes!
+s1434_360_gatarm_2hand	23	看我的！
+# Here we go!
+s1435_360_assa_2hand_w	1	上了！
+# All right!
+s1435_360_assa_2hand_w	31	好嘞！
+# Let's go!
+s1435_360_assa_2hand_w	65	上吧！
+# Here we go!
+s1436_360_sub_2hand_w	1	上了！
+# All right!
+s1436_360_sub_2hand_w	31	好嘞！
+# Let's go!
+s1436_360_sub_2hand_w	65	上吧！
+# Here we go!
+s1437_360_gat_2hand_w	1	上了！
+# All right!
+s1437_360_gat_2hand_w	31	好嘞！
+# Let's go!
+s1437_360_gat_2hand_w	65	上吧！
+# All right!
+s1438_360_gatarm_2hand_w	23	好嘞！
+# Time for the fireworks!
+s1440_touteki	1	来放烟花吧！
+# So long!
+s1440_touteki	48	永别了！
+# One for the road to hell!
+s1441_touteki_bomb	1	送你上黄泉路！
+# All right!
+s1442_touteki_npc	1	好嘞！
+# Okay!
+s1443_touteki_npc_w	1	行！
+# -- Hostess scenes (massage, billiards, darts)
+# Don't go tellin' anyone.
+m21946_dart_present	37	可别告诉别人哦。
+# Here we go...
+m21946_dart_present	152	那我开始了……
+# I suppose it can't hurt.
+m21947_dart_present	36	嗯，也没什么不好的吧。
+# Here you are...
+m21947_dart_present	152	给你看……
+# It's like we're meant for each other!
+m22310_msg_soul	130	我们简直是天生一对！
+# I'm really getting into this.
+m22310_msg_soul	330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22310_msg_soul	530	你喜欢就太好了。
+# I'm really having a good time...
+m22310_msg_soul	730	我真的好开心……
+# I can be hot if I really try!
+m22310_msg_soul	930	我认真起来可是很火辣的！
+# It's like we're meant for each other!
+m22310_msg_soul	1129	我们简直是天生一对！
+# I'm really getting into this.
+m22310_msg_soul	1330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22310_msg_soul	1531	你喜欢就太好了。
+# I'm really having a good time...
+m22310_msg_soul	1731	我真的好开心……
+# I can be hot if I really try!
+m22310_msg_soul	1930	我认真起来可是很火辣的！
+# How're you today?
+m22310_msg_soul	2089	今天感觉怎么样？
+# Now, lie down just like this.
+m22310_msg_soul	2214	来，就这样躺下。
+# Whoa, you're not bad looking for an older guy.
+m22310_msg_soul	2376	哇，作为大叔你长得还挺英俊的嘛。
+# Relax, you're in good hands.
+m22310_msg_soul	2627	放轻松，交给我就好。
+# Lemme know if this hurts.
+m22310_msg_soul	2804	疼的话要告诉我哦。
+# You okay? That feel all right?
+m22310_msg_soul	3056	还好吗？这样舒服吗？
+# How's that? I'm pretty good, huh?
+m22310_msg_soul	3157	怎么样？我手法不错吧？
+# That feel good?
+m22310_msg_soul	3324	舒服吗？
+# Lemme know if I should stop.
+m22310_msg_soul	3424	想让我停下就说一声。
+# Umph... umph...
+m22310_msg_soul	3586	嗯……嗯……
+# You say something?
+m22310_msg_soul	3760	你说什么了吗？
+# Hm? You want something?
+m22310_msg_soul	3853	嗯？想要什么吗？
+# I'm not a mind reader, you know.
+m22310_msg_soul	3939	你不说我可猜不到哦。
+# Tee hee. You really like it here, huh?
+m22390_msg_soul	1	嘻嘻，你真的很喜欢这里呢。
+# It's like we're meant for each other!
+m22400_msg_soul	129	我们简直是天生一对！
+# I'm really getting into this.
+m22400_msg_soul	330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22400_msg_soul	529	你喜欢就太好了。
+# I'm really having a good time...
+m22400_msg_soul	730	我真的好开心……
+# I can be hot if I really try!
+m22400_msg_soul	930	我认真起来可是很火辣的！
+# It's like we're meant for each other!
+m22400_msg_soul	1129	我们简直是天生一对！
+# I'm really getting into this.
+m22400_msg_soul	1330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22400_msg_soul	1528	你喜欢就太好了。
+# I'm really having a good time...
+m22400_msg_soul	1729	我真的好开心……
+# I can be hot if I really try!
+m22400_msg_soul	1930	我认真起来可是很火辣的！
+# Nice body! You must drive the ladies wild.
+m22400_msg_soul	2134	身材真好！女孩子肯定都为你着迷吧。
+# No way! No girl could resist this!
+m22400_msg_soul	2339	不会吧！哪个女孩子能抵挡得住啊！
+# I think I might even be falling for you.
+m22400_msg_soul	2492	我好像都要爱上你了。
+# Umph... umph...
+m22400_msg_soul	2652	嗯……嗯……
+# You like this, don't you?
+m22400_msg_soul	2788	你喜欢这样吧？
+# What? Step on you harder? \nOh boy, I'm really starting to like this.
+m22400_msg_soul	2892	什么？要我踩得更用力？\n哎呀，我都开始喜欢上这个了。
+# Oh, that's a sweet spot!
+m22400_msg_soul	3113	啊，就是这里！
+# Oh, you really like it right there, huh?
+m22400_msg_soul	3296	哦，你特别喜欢这个位置呢。
+# Tee hee. You really like it here, huh?
+m22400_msg_soul	3384	嘻嘻，你真的很喜欢这里呢。
+# Hm? Are you sure you're feeling okay?
+m22400_msg_soul	3561	嗯？你真的没事吗？
+# Oh, no, you're really warm.
+m22400_msg_soul	3666	哎呀，你身上好烫。
+# Let me feel your forehead.
+m22400_msg_soul	3803	让我摸摸你的额头。
+# Oh... It's like you're heating up or something.
+m22400_msg_soul	3952	啊……你好像在发烧呢。
+# We should administer a shot right away!
+m22400_msg_soul	4120	得马上给你打一针！
+# Tee hee! Just kidding! Like I'd even do that!
+m22400_msg_soul	4215	嘻嘻！开玩笑的！我才不会那么做呢！
+# Uh oh... Are you mad at me?
+m22400_msg_soul	4368	糟了……你生气了吗？
+# Sorry!
+m22400_msg_soul	4445	对不起！
+# I'd love to see you again.
+m22410_msg_soul	1	希望还能再见到你。
+# It's like we're meant for each other!
+m22500_msg_soul	129	我们简直是天生一对！
+# I can be hot if I really try!
+m22500_msg_soul	331	我认真起来可是很火辣的！
+# I'm so glad you're enjoying this.
+m22500_msg_soul	528	你喜欢就太好了。
+# I'm really having a good time...
+m22500_msg_soul	730	我真的好开心……
+# I can be hot if I really try!
+m22500_msg_soul	930	我认真起来可是很火辣的！
+# It's like we're meant for each other!
+m22500_msg_soul	1129	我们简直是天生一对！
+# I'm really getting into this.
+m22500_msg_soul	1330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22500_msg_soul	1530	你喜欢就太好了。
+# I'm really having a good time...
+m22500_msg_soul	1728	我真的好开心……
+# I can be hot if I really try!
+m22500_msg_soul	1929	我认真起来可是很火辣的！
+# How're you today?
+m22500_msg_soul	2295	今天感觉怎么样？
+# Relax, you're in good hands.
+m22500_msg_soul	2407	放轻松，交给我就好。
+# Okay, here goes.
+m22500_msg_soul	2645	好，开始咯。
+# Lemme know if I should stop.
+m22500_msg_soul	2729	想让我停下就说一声。
+# This stuff is really slippery, okay?
+m22500_msg_soul	2925	这个很滑的哦。
+# What, this? It's high-grade aromatic oil.
+m22500_msg_soul	3032	你说这个？是高级精油哦。
+# Not bad, huh?
+m22500_msg_soul	3200	不错吧？
+# Well? Feel good?!
+m22500_msg_soul	3406	怎么样？舒服吗！？
+# You're really stressed out, huh?
+m22500_msg_soul	3535	你压力真的很大呢。
+# You okay? You're really tight. You\nreally need to see me more often.
+m22500_msg_soul	3655	还好吗？你身体好僵硬。\n真该常来找我才行。
+# You say something?
+m22500_msg_soul	3852	你说什么了吗？
+# Oh, that's sweet of you to ask.
+m22500_msg_soul	3944	你会问这个，真贴心。
+# I'm a sucker for guys who treat me well.
+m22500_msg_soul	4044	我最受不了对我好的男人了。
+# Huh? Oh, nothing. Never mind.
+m22500_msg_soul	4160	嗯？啊，没什么。别在意。
+# Now, then...
+m22500_msg_soul	4330	那么……
+# Here we go.
+m22500_msg_soul	4377	开始咯。
+# Let's see...
+m22500_msg_soul	4497	我看看……
+# Wait, you aren't embarrassed, are you?
+m22500_msg_soul	4623	等等，你不会是害羞了吧？
+# Oh, wow, that's so cute!
+m22500_msg_soul	4752	哇，好可爱！
+# That feel good?
+m22500_msg_soul	4865	舒服吗？
+# Now I'll do anything you want.
+m22514_msg_soul	1	现在你想要什么我都依你。
+# I'm really having a good time...
+m22700_msg_z_vip_s	130	我真的好开心……
+# It's like we're meant for each other!
+m22700_msg_z_vip_s	330	我们简直是天生一对！
+# I'm so glad you're enjoying this.
+m22700_msg_z_vip_s	529	你喜欢就太好了。
+# I'm really getting into this.
+m22700_msg_z_vip_s	730	我越来越投入了。
+# I'm really having a good time...
+m22700_msg_z_vip_s	931	我真的好开心……
+# I can be hot if I really try!
+m22700_msg_z_vip_s	1132	我认真起来可是很火辣的！
+# It's like we're meant for each other!
+m22700_msg_z_vip_s	1330	我们简直是天生一对！
+# I can be hot if I really try!
+m22700_msg_z_vip_s	1531	我认真起来可是很火辣的！
+# I'm really getting into this.
+m22700_msg_z_vip_s	1728	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22700_msg_z_vip_s	1929	你喜欢就太好了。
+# Something special just for today.
+m22700_msg_z_vip_s	2033	今天给你来点特别的。
+# Leave it to me. 
+m22700_msg_z_vip_s	2121	交给我吧。
+# I'll make this a massage you'll never forget.
+m22700_msg_z_vip_s	2268	我会给你一次难忘的按摩。
+# How do I look?
+m22700_msg_z_vip_s	2480	我看起来怎么样？
+# Oh, you really like that?
+m22700_msg_z_vip_s	2606	哦，你真的喜欢这样？
+# Here we go.
+m22700_msg_z_vip_s	2881	开始咯。
+# No, you have to hold still. 
+m22700_msg_z_vip_s	3110	不行，你要乖乖别动。
+# Hm? What's that?
+m22700_msg_z_vip_s	3219	嗯？什么？
+# What do you want me to do?
+m22700_msg_z_vip_s	3292	你想让我做什么？
+# We won't get anywhere if you don't tell me.
+m22700_msg_z_vip_s	3450	你不说的话可没法继续哦。
+# Oh, you really like that?
+m22700_msg_z_vip_s	3656	哦，你真的喜欢这样？
+# Umph... umph...
+m22700_msg_z_vip_s	3913	嗯……嗯……
+# Why are you staring like that?
+m22700_msg_z_vip_s	4036	干嘛那样盯着我看？
+# Stop undressing me with your eyes...
+m22700_msg_z_vip_s	4160	别用眼神扒我衣服啦……
+# You're really liking this, huh?
+m22700_msg_z_vip_s	4300	你真的很享受呢。
+# You look so happy.
+m22700_msg_z_vip_s	4396	你看起来好开心。
+# Trying hard to resist, huh?
+m22700_msg_z_vip_s	4595	在拼命忍着吧？
+# Now I'll do anything you want.
+m22700_msg_z_vip_s	4659	现在你想要什么我都依你。
+# It's like we're meant for each other!
+m22710_msg_z_vip_s_finish	130	我们简直是天生一对！
+# I'm really getting into this.
+m22710_msg_z_vip_s_finish	330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22710_msg_z_vip_s_finish	530	你喜欢就太好了。
+# I'm really having a good time...
+m22710_msg_z_vip_s_finish	730	我真的好开心……
+# I can be hot if I really try!
+m22710_msg_z_vip_s_finish	930	我认真起来可是很火辣的！
+# It's like we're meant for each other!
+m22710_msg_z_vip_s_finish	1129	我们简直是天生一对！
+# I'm really getting into this.
+m22710_msg_z_vip_s_finish	1330	我越来越投入了。
+# I'm so glad you're enjoying this.
+m22710_msg_z_vip_s_finish	1531	你喜欢就太好了。
+# I'm really having a good time...
+m22710_msg_z_vip_s_finish	1731	我真的好开心……
+# I can be hot if I really try!
+m22710_msg_z_vip_s_finish	1930	我认真起来可是很火辣的！
+# How're you today?
+m22710_msg_z_vip_s_finish	2089	今天感觉怎么样？
+# Now, lie down just like this.
+m22710_msg_z_vip_s_finish	2214	来，就这样躺下。
+# Whoa, you're not bad looking for an older guy.
+m22710_msg_z_vip_s_finish	2376	哇，作为大叔你长得还挺英俊的嘛。
+# Relax, you're in good hands.
+m22710_msg_z_vip_s_finish	2627	放轻松，交给我就好。
+# Lemme know if this hurts.
+m22710_msg_z_vip_s_finish	2804	疼的话要告诉我哦。
+# You okay? That feel all right?
+m22710_msg_z_vip_s_finish	3056	还好吗？这样舒服吗？
+# How's that? I'm pretty good, huh?
+m22710_msg_z_vip_s_finish	3157	怎么样？我手法不错吧？
+# That feel good?
+m22710_msg_z_vip_s_finish	3324	舒服吗？
+# Lemme know if I should stop.
+m22710_msg_z_vip_s_finish	3424	想让我停下就说一声。
+# Umph... umph...
+m22710_msg_z_vip_s_finish	3586	嗯……嗯……
+# You say something?
+m22710_msg_z_vip_s_finish	3760	你说什么了吗？
+# Hm? You want something?
+m22710_msg_z_vip_s_finish	3853	嗯？想要什么吗？
+# I'm not a mind reader, you know.
+m22710_msg_z_vip_s_finish	3939	你不说我可猜不到哦。
+# Um... Mr. Akiyama?
+m23944_bil_present	31	那个……秋山先生？
+# Do I really have to?
+m23944_bil_present	129	真的非要这样吗？
+# Ooh, this is embarrassing.
+m23944_bil_present	233	呜，好难为情。
+# You're staring so hard!
+m23944_bil_present	343	你盯得也太紧了！
+# Hey, where are you looking?!
+m23944_bil_present	443	哎，你在看哪里啊！？
+# Can't believe I'm doing this...
+m23945_bil_present	38	真不敢相信我会做这种事……
+# Is it too late to back out?
+m23945_bil_present	136	现在反悔还来得及吗？
+# Don't stare like that.
+m23945_bil_present	236	别那样盯着看嘛。
+# You look so hungry, Mr. Majima.
+m23945_bil_present	355	真岛先生，你的眼神好饥渴哦。
+# Just where are you looking?!
+m23945_bil_present	451	你到底在看哪里啊！？
+# Don't stare like that!
+m23946_bil_present	31	别那样盯着看！
+# Oh, Mr. Goda!
+m23946_bil_present	136	哎呀，乡田先生！
+# Heyyy, where are you looking?
+m23946_bil_present	243	哎～你在看哪里呀？
+# This is sooo embarrassing!
+m23946_bil_present	358	这也太难为情了！
+# You're such a perv!
+m23946_bil_present	445	你真是个色狼！
+# Um, Mr. Kiryu?
+m23947_bil_present	38	那个，桐生先生？
+# Are we really doing this?
+m23947_bil_present	117	真的要这样吗？
+# It's okay to blink, you know...
+m23947_bil_present	218	眨眨眼也没关系的哦……
+# I can't believe I'm doing this.
+m23947_bil_present	308	真不敢相信我在做这种事。
+# This is so mortifying.
+m23947_bil_present	408	羞死人了。
+# Hey, where are you looking?
+m23947_bil_present	466	哎，你在看哪里呀？
