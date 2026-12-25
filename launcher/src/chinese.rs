@@ -1027,7 +1027,7 @@ pub fn check_pkg(recipe: &Value, pkg: &Path) -> Result<(), String> {
             let rel = f["path"].as_str().unwrap_or("");
             let b = k.usrdir_file(rel)?.ok_or_else(|| format!("this PKG has no {rel}: it is not 美希命's Chinese patch"))?;
             if sha1(&b) != want {
-                return Err(format!("{rel} in this PKG is not the one expected: another version of the Chinese patch?"));
+                return Err(format!("{rel} in this PKG is not the one expected: this version needs 美希命's Chinese patch v2"));
             }
             return Ok(());
         }
@@ -1066,7 +1066,7 @@ pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path
             Some(want) => {
                 let b = k.usrdir_file(rel)?.ok_or_else(|| format!("the PKG has no {rel}"))?;
                 if sha1(&b) != want {
-                    return Err(format!("{rel} in the PKG is not the one expected: another version of the Chinese patch?"));
+                    return Err(format!("{rel} in the PKG is not the one expected: this version needs 美希命's Chinese patch v2"));
                 }
                 Some(b)
             }

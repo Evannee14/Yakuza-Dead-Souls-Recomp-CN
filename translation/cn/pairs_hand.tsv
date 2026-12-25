@@ -1067,3 +1067,9 @@
 01147dc0	0114e180
 01147e38	0114e200
 01189750	0118aec4
+# CN patch v2 (2026-12-24): Answer×Answer results labels, left Japanese in the US EBOOT; the 2P note: the US has no AxA versus mode
+01163d10	0116a090
+01163d28	0116a0a8
+01163d40	0116a0c0
+01163db0	0116a130
+0112cbd4	-

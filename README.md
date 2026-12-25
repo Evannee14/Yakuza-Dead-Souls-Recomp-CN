@@ -38,8 +38,8 @@ boot screens show the Japanese logo. Your game files are not changed.*
 - 美版 PS3 光盘 **BLUS30826**（v1.00）的**解密**镜像（`.iso`）或解压后的文件夹（其他版本无法使用，详见 [README_UPSTREAM.md](README_UPSTREAM.md#which-copy-of-the-game)）<br>
   *The US PS3 disc **BLUS30826** (v1.00), as a **decrypted** `.iso` or its extracted folder (no other version works;
   see [README_UPSTREAM.md](README_UPSTREAM.md#which-copy-of-the-game)).*
-- 中文：**美希命的汉化补丁**（日版 BLJM60316 的更新 PKG），请到汉化作者的页面下载：https://www.bilibili.com/video/BV1Nu4T6eEWs/<br>
-  *Chinese: **美希命's Chinese patch** (an update PKG for the Japanese BLJM60316), from the
+- 中文：**美希命汉化补丁 v2**（日版 BLJM60316 的更新 PKG；v1 不适用），请到汉化作者的页面下载：https://www.bilibili.com/video/BV1Nu4T6eEWs/<br>
+  *Chinese: **美希命's Chinese patch v2** (an update PKG for the Japanese BLJM60316), from the
   translator's page (link above).*
 - Windows 10/11 64 位，支持 AVX2 的 CPU（Intel 四代 / AMD Ryzen 及以上），支持 Vulkan 的显卡，16 GB 内存，约 27 GB 硬盘空间<br>
   *Windows 10/11 64-bit, a CPU with AVX2 (Intel 4th gen / AMD Ryzen or newer), a Vulkan graphics card, 16 GB RAM,
