@@ -620,6 +620,28 @@ def tbl_pairs(us, jp):
     return pairs
 
 
+TABLE_KEYS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "translation", "cn", "table_keys.tsv")
+KEYS = None   # {(table, column): {English key: the bytes our text patch gives that program string}}, from --eboot
+
+
+def load_keys(eboot):
+    """translation/cn/table_keys.tsv against the US EBOOT and our menu tables (make_patch.py)"""
+    global KEYS
+    import make_patch
+    lines, bad, _, _ = make_patch.build(eboot)
+    if bad:
+        raise SystemExit(f"the menu tables have {bad} problems (make_patch.py)")
+    elf = make_patch.Elf(eboot)
+    KEYS = {}
+    for w, col, addrs in tsv(TABLE_KEYS):
+        m = KEYS.setdefault((w.lower(), int(col)), {})
+        for a in addrs.split(","):
+            va = int(a, 16)
+            o = elf.off(va)
+            en = elf.b[o:elf.b.index(b"\0", o)]
+            m[en] = lines[va][1].split(b"\0")[0] if va in lines else en
+
+
 def merge_tbl(us_b, jp_b, cn_b, stats, where=""):
     rows, uc, ud = tbl_read(us_b)
     jrows, jc, jd = tbl_read(jp_b)
@@ -641,7 +663,18 @@ def merge_tbl(us_b, jp_b, cn_b, stats, where=""):
         u = tbl_dec(c[1], c[2], ud[k], rows)
         j = tbl_dec(jc[k][1], jc[k][2], jd[k], jrows)
         n = tbl_dec(cc[k][1], cc[k][2], cd[k], jrows)
+        keyed = any(w.lower() == where.lower() and int(col) == k for w, col, _ in tsv(TABLE_KEYS))
+        if keyed and KEYS is None:
+            raise SystemExit(f"{where}: column {k} holds keys of the program (table_keys.tsv): give --eboot")
+        km = KEYS.get((where.lower(), k)) if keyed else None
         for r in range(rows):
+            if km is not None:      # a key: the program's own string, as our text patch leaves it
+                if u[r] and km.get(u[r], u[r]) != u[r]:
+                    u[r] = km[u[r]]
+                    stats["keys: the program's text"] += 1
+                elif u[r]:
+                    stats["keys kept (US)"] += 1
+                continue
             if (r, k) in ours:
                 u[r] = ours[(r, k)]
                 stats["text ours (US-only rows)"] += 1
@@ -826,7 +859,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--report")
     ap.add_argument("--take-us-changed", action="append", default=[])
+    ap.add_argument("--eboot", help="the US EBOOT.elf: table cells the program matches (table_keys.tsv) take the "
+                    "text our menu patch gives its strings")
     a = ap.parse_args()
+    if a.eboot:
+        load_keys(a.eboot)
 
     from collections import Counter
     stats = Counter()
