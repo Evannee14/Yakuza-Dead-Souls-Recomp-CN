@@ -55,6 +55,8 @@ struct App {
     st_lang: checks::Status,
     t0: Instant,
     disc_path: String,
+    /// (2026-12-25) the folder the game is installed in (install.rs install_dir; the port's folder by default)
+    install_dir: String,
     patch_path: String,
     job: Option<install::Shared>,
     /// V1.0.3: the game-file check (verify.rs), and whether one is due when the running install ends
@@ -172,6 +174,7 @@ impl App {
             checks_at: Some(Instant::now()),
             t0: Instant::now(),
             disc_path: String::new(),
+            install_dir: String::new(),
             patch_path: String::new(),
             job: None,
             verify_job: None,
@@ -1108,6 +1111,31 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
     card(ui, |ui| {
         path_row(ui, "Game (ISO or folder)", "Your copy of Yakuza: Dead Souls (US disc, BLUS30826): the .iso file, or a folder with PS3_GAME.", &mut app.disc_path, &["iso", "ISO"], !running);
         ui.label(RichText::new("The port does not include the game: install it from your own disc dump. About 21 GB of free space is needed.").color(MUTED).size(13.0));
+        ui.add_space(8.0);
+        if app.install_dir.is_empty() {
+            app.install_dir = install::install_dir(&app.root).display().to_string();
+        }
+        ui.label(RichText::new("Install folder").font(title(17.0)));
+        ui.label(RichText::new("Where the game (about 21 GB) goes, in a folder named game: another drive or an SD card works. \
+            Saves and settings stay in the port's own folder.").color(MUTED).size(14.0));
+        ui.horizontal(|ui| {
+            ui.add_enabled(!running, egui::TextEdit::singleline(&mut app.install_dir)
+                .desired_width((ui.available_width() - 200.0).max(160.0)));
+            if ui.add_enabled(!running, egui::Button::new("Folder…")).clicked() {
+                if let Some(f) = rfd::FileDialog::new().pick_folder() {
+                    app.install_dir = f.display().to_string();
+                }
+            }
+            if ui.add_enabled(!running, egui::Button::new("Default")).clicked() {
+                app.install_dir = app.root.display().to_string();
+            }
+        });
+        let cur = crate::import::game_dir(&app.root);
+        if cur.join("PS3_GAME").is_dir() {
+            ui.label(RichText::new(format!("Installed now in {}. Installing again moves nothing: it extracts the game \
+                anew into the folder above, and the current copy is kept as game.old-… until you delete it.", cur.display()))
+                .color(MUTED).size(13.0));
+        }
     });
     ui.add_space(12.0);
     let ready = !running && !app.disc_path.trim().is_empty();
@@ -1119,9 +1147,11 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
         if ui.add_enabled(ready, b).clicked() {
             let shared: install::Shared = Default::default();
             let (root, disc) = (app.root.clone(), PathBuf::from(app.disc_path.trim()));
+            let dest = if app.install_dir.trim().is_empty() { root.clone() } else { PathBuf::from(app.install_dir.trim()) };
+            install::set_install_dir(&root, &dest);
             let patch: Option<PathBuf> = None;   // (Dead Souls) no translation
             let job = shared.clone();
-            std::thread::spawn(move || install::run(root, disc, patch, job));
+            std::thread::spawn(move || install::run(root, dest, disc, patch, job));
             app.job = Some(shared);
             app.verify_after_install = true;   /* the files checked as soon as it ends well */
             app.shaders_after_verify = true;   /* then the shaders compiled, when the files are good */
@@ -1678,7 +1708,7 @@ fn main() -> eframe::Result {
         let root = layout::Layout::detect(find_root()).data;
         let job = p.clone();
         let patch = (a[3] != "-").then(|| PathBuf::from(&a[3]));   // "-": the Japanese original only
-        let t = std::thread::spawn(move || install::run(root, PathBuf::from(&a[2]), patch, job));
+        let t = std::thread::spawn(move || install::run(root.clone(), install::install_dir(&root), PathBuf::from(&a[2]), patch, job));
         let mut last = String::new();
         while !t.is_finished() {
             std::thread::sleep(Duration::from_millis(500));

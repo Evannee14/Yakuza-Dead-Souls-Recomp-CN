@@ -441,6 +441,12 @@ typedef struct rsx_draw_backend {
      * backend's own fast path). */
     void (*draw_vbuf_ib_again)(void* user, rsx_topology topology, u32 vbuf,
                                u32 vertex_count, u32 stride, u32 ibuf, u32 index_count);
+    /* Optional (2026-12-25, PS3RECOMP_MOTION_BLUR). Camera motion blur on colour
+     * target `color` in place, with depth target `depth` (the scene's) and `n`
+     * floats of parameters (rsx_draw_engine.c eng_mb_after_draw: the matrix
+     * rows, viewport map, depth map, strength, the scene's guest size). 1 =
+     * done; 0 = not (the picture is left as it was). */
+    int  (*motion_blur)(void* user, u32 color, u32 depth, const float* prm, u32 n);
 } rsx_draw_backend;
 
 /* The light pass's constants, as the backend's shader reads them. */

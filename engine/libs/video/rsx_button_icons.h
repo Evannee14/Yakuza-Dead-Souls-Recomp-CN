@@ -63,6 +63,12 @@ uint32_t rsx_button_icons_frame(void);
  * NV4097 texture format byte. Returns 1 when this is the button atlas (and
  * redraws its glyphs for the current mode unless that is PlayStation), 0 for
  * anything else (untouched). */
+/* (Dead Souls) the 256x256 DXT5 button sheet: 1 when blocks are it. Then
+ * rsx_button_icons_sheet_draw decodes it into rgba (256x256 RGBA8, top row
+ * first) with the buttons redrawn for the glyph set: 0 = PlayStation, keep it. */
+int rsx_button_icons_sheet(uint32_t fmt, uint32_t w, uint32_t h, const uint8_t* blocks, uint32_t bytes);
+int rsx_button_icons_sheet_draw(const uint8_t* blocks, uint8_t* rgba);
+
 int rsx_button_icons_upload(uint32_t fmt, uint32_t w, uint32_t h, uint32_t levels,
                             uint8_t* rgba, uint32_t row_bytes);
 

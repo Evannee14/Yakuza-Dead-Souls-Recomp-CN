@@ -817,6 +817,152 @@ uint32_t rsx_button_icons_frame(void)
     return s_gen;
 }
 
+/* ---- (Dead Souls) the button sheet -------------------------------------------
+ *
+ * Yakuza: Dead Souls draws its prompts' buttons from one 256x256 DXT5 sheet with
+ * no mips, data/2d/sprite.par 2d_cf_icon_button in the game's files: glossy black
+ * discs and plates, the symbol in its colour, L1..R2 in white; a 4x3 grid:
+ *   Circle Cross Square Triangle / L1 L2 R1 R2 / L3 R3 L-stick R-stick.
+ * Known by an FNV-1a of its blocks (the disc's file, as the game uploads it), the
+ * blocks decoded here and the boxes redrawn in the same style -- a black disc or
+ * plate with a grey rim, the Xbox letter in its colour or the key's name -- and
+ * uploaded as RGBA8 (rsx_draw_engine.c eng_button_sheet_upload). */
+#define DS_SHEET_N 256u
+#define DS_SHEET_FNV 0x1861dab4u
+typedef struct { short x0, y0, x1, y1; signed char ctl; unsigned char kind; } DsBox;
+static const DsBox kDsBoxes[] = {
+    {   4,   4,  59,  59, PIM_CIRCLE,   K_FACE },
+    {  68,   4, 123,  59, PIM_CROSS,    K_FACE },
+    { 132,   4, 187,  59, PIM_SQUARE,   K_FACE },
+    { 196,   4, 251,  59, PIM_TRIANGLE, K_FACE },
+    {   1,  70,  62, 121, PIM_L1,       K_SHOULDER },
+    {  65,  70, 126, 121, PIM_L2,       K_SHOULDER },
+    { 129,  70, 190, 121, PIM_R1,       K_SHOULDER },
+    { 193,  70, 254, 121, PIM_R2,       K_SHOULDER },
+    {   3, 130,  60, 189, PIM_L3,       K_STICK_CLICK },
+    {  67, 130, 124, 189, PIM_R3,       K_STICK_CLICK },
+    { 131, 130, 188, 189, PIM_LS_UP,    K_STICK },
+    { 195, 130, 252, 189, PIM_RS_UP,    K_STICK },
+};
+static const float kDsFill[3] = { 0.07f, 0.07f, 0.08f };
+static const float kDsRim[3]  = { 0.62f, 0.62f, 0.66f };
+static const char* pad_label(int in, char* buf, size_t n);
+
+int rsx_button_icons_sheet(uint32_t fmt, uint32_t w, uint32_t h, const uint8_t* blocks, uint32_t bytes)
+{
+    if ((fmt & 0x9Fu) != 0x88u || w != DS_SHEET_N || h != DS_SHEET_N || !blocks || bytes < DS_SHEET_N * DS_SHEET_N) return 0;
+    uint32_t hsh = 2166136261u;
+    for (uint32_t i = 0; i < DS_SHEET_N * DS_SHEET_N; i++) { hsh ^= blocks[i]; hsh *= 16777619u; }
+    {   /* PS3_BUTTON_ICONS_LOG=1: each distinct 256x256 DXT5 texture's hash once */
+        static int lg = -1; static uint32_t seen[64]; static int nseen;
+        if (lg < 0) { const char* e = getenv("PS3_BUTTON_ICONS_LOG"); lg = e && *e == '1'; }
+        if (lg && nseen < 64) {
+            int k = 0; while (k < nseen && seen[k] != hsh) k++;
+            if (k == nseen) { seen[nseen++] = hsh; fprintf(stderr, "[button icons] 256x256 DXT5 fnv 0x%08x\n", hsh); }
+        }
+    }
+    if (hsh != DS_SHEET_FNV) return 0;
+    static int logged;
+    if (!logged) { logged = 1; fprintf(stderr, "[button icons] button sheet found (256x256 DXT5)\n"); }
+    return 1;
+}
+
+/* DXT5 blocks (w x h, rows of 4x4 blocks) into RGBA8, top row first. */
+static void bc3_decode(const uint8_t* src, uint32_t w, uint32_t h, uint8_t* out)
+{
+    for (uint32_t by = 0; by < h / 4u; by++)
+        for (uint32_t bx = 0; bx < w / 4u; bx++, src += 16) {
+            uint8_t a[8]; a[0] = src[0]; a[1] = src[1];
+            if (a[0] > a[1]) for (int i = 1; i < 7; i++) a[i + 1] = (uint8_t)(((7 - i) * a[0] + i * a[1]) / 7);
+            else { for (int i = 1; i < 5; i++) a[i + 1] = (uint8_t)(((5 - i) * a[0] + i * a[1]) / 5); a[6] = 0; a[7] = 255; }
+            uint64_t ab = 0; for (int i = 0; i < 6; i++) ab |= (uint64_t)src[2 + i] << (8 * i);
+            const uint16_t c0 = (uint16_t)(src[8] | src[9] << 8), c1 = (uint16_t)(src[10] | src[11] << 8);
+            uint8_t c[4][3];
+            c[0][0] = (uint8_t)((c0 >> 11) * 255 / 31); c[0][1] = (uint8_t)(((c0 >> 5) & 63) * 255 / 63); c[0][2] = (uint8_t)((c0 & 31) * 255 / 31);
+            c[1][0] = (uint8_t)((c1 >> 11) * 255 / 31); c[1][1] = (uint8_t)(((c1 >> 5) & 63) * 255 / 63); c[1][2] = (uint8_t)((c1 & 31) * 255 / 31);
+            for (int k = 0; k < 3; k++) { c[2][k] = (uint8_t)((2 * c[0][k] + c[1][k]) / 3); c[3][k] = (uint8_t)((c[0][k] + 2 * c[1][k]) / 3); }
+            const uint32_t idx = (uint32_t)(src[12] | src[13] << 8 | src[14] << 16 | (uint32_t)src[15] << 24);
+            for (int t = 0; t < 16; t++) {
+                uint8_t* d = out + ((size_t)(by * 4u + (uint32_t)(t / 4)) * w + bx * 4u + (uint32_t)(t % 4)) * 4u;
+                const int ci = (int)((idx >> (2 * t)) & 3u);
+                d[0] = c[ci][0]; d[1] = c[ci][1]; d[2] = c[ci][2]; d[3] = a[(ab >> (3 * t)) & 7u];
+            }
+        }
+}
+
+/* One box for the mode: 1 drawn, 0 nothing bound (the original stays). */
+static int ds_draw_box(uint8_t* px, uint32_t row, const DsBox* k, int mode, const PadInputMap* m)
+{
+    Scene sc; sc.n = sc.ns = 0;
+    char l[16];
+    const float x0 = k->x0, y0 = k->y0, x1 = k->x1 + 1, y1 = k->y1 + 1;
+    const float w = x1 - x0, h = y1 - y0, cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+    const float* ink = kWhite;
+    if (mode == PS3_ICONS_XBOX) {
+        const int in = first_bit(m->pad[k->ctl]);
+        if (in < 0) return 0;
+        pad_label(in, l, sizeof l);
+        if (in <= 3) ink = in == 0 ? kColA : in == 1 ? kColB : in == 2 ? kColX : kColY;
+    } else if (k->kind == K_STICK) {
+        /* the stick's four keys around it (as the atlas's stick boxes), the mouse for the camera */
+        const IconBox b = { k->x0, k->y0, k->x1, k->y1, k->ctl, k->kind };
+        if (k->ctl == PIM_RS_UP && s_mouse_cam) g_mouse(&sc, &b, 0, 0, NULL);
+        else {
+            const int c[4] = { k->ctl, k->ctl + 2, k->ctl + 1, k->ctl + 3 };   /* up, left, down, right */
+            char q[4][8]; int any = 0;
+            for (int i = 0; i < 4; i++) {
+                const int vk = first_key(m, c[i]);
+                if (vk >= 0) { key_label((unsigned)vk, 0, q[i], sizeof q[i]); any = 1; } else snprintf(q[i], sizeof q[i], " ");
+            }
+            if (!any) return 0;
+            g_cluster(&sc, &b, q[0], q[1], q[2], q[3]);
+        }
+        for (int y = k->y0 - 1; y <= k->y1 + 1; y++)
+            for (int x = k->x0 - 1; x <= k->x1 + 1; x++) {
+                if (x < 0 || y < 0 || x >= (int)DS_SHEET_N || y >= (int)DS_SHEET_N) continue;
+                uint8_t* d = px + (size_t)y * row + (size_t)x * 4;
+                d[0] = d[1] = d[2] = 0; d[3] = 0;
+            }
+        render(px, row, &b, &sc);
+        return 1;
+    } else {
+        const int vk = first_key(m, k->ctl);
+        if (vk < 0) return 0;                                   /* (a mouse button: the original stays) */
+        key_label((unsigned)vk, 0, l, sizeof l);
+    }
+    if (k->kind == K_SHOULDER) {
+        const float r = h * 0.26f;
+        rrect(&sc, OP_FILL, x0 + 0.5f, y0 + 0.5f, x1 - 0.5f, y1 - 0.5f, r, r, kDsRim);
+        rrect(&sc, OP_FILL, x0 + 3.0f, y0 + 3.0f, x1 - 3.0f, y1 - 3.0f, r - 2.5f, r - 2.5f, kDsFill);
+    } else {
+        const float r = (w < h ? w : h) * 0.5f - 0.5f;
+        disc(&sc, OP_FILL, cx, cy, r, kDsRim);
+        disc(&sc, OP_FILL, cx, cy, r - 2.8f, kDsFill);
+    }
+    const size_t n = strlen(l);
+    const float th = h * (n <= 1 ? 0.56f : n == 2 ? 0.40f : 0.30f), hw = w * (n <= 1 ? 0.24f : 0.36f);
+    text(&sc, OP_FILL, ink, l, cx - hw, cy - th * 0.5f, cx + hw, cy + th * 0.5f, th, n <= 1 ? 2.4f : 2.0f);
+    for (int y = k->y0 - 1; y <= k->y1 + 1; y++)
+        for (int x = k->x0 - 1; x <= k->x1 + 1; x++) {
+            if (x < 0 || y < 0 || x >= (int)DS_SHEET_N || y >= (int)DS_SHEET_N) continue;
+            uint8_t* d = px + (size_t)y * row + (size_t)x * 4;
+            d[0] = d[1] = d[2] = 0; d[3] = 0;
+        }
+    const IconBox b = { k->x0, k->y0, k->x1, k->y1, k->ctl, k->kind };
+    render(px, row, &b, &sc);
+    return 1;
+}
+
+int rsx_button_icons_sheet_draw(const uint8_t* blocks, uint8_t* rgba)
+{
+    const int mode = s_effective;
+    if (mode != PS3_ICONS_XBOX && mode != PS3_ICONS_KEYBOARD) return 0;
+    bc3_decode(blocks, DS_SHEET_N, DS_SHEET_N, rgba);
+    for (size_t i = 0; i < sizeof kDsBoxes / sizeof kDsBoxes[0]; i++)
+        ds_draw_box(rgba, DS_SHEET_N * 4u, &kDsBoxes[i], mode, &s_map);
+    return 1;
+}
+
 int rsx_button_icons_upload(uint32_t fmt, uint32_t w, uint32_t h, uint32_t levels,
                             uint8_t* rgba, uint32_t row_bytes)
 {

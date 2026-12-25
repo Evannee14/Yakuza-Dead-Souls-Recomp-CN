@@ -185,7 +185,7 @@ static struct {
 static u64 vk_pw_mix(u64 h, const void* d, size_t n) { return vk_fnv1a64(d, n, h); }
 
 /* What else decides how a recipe builds: features, switches, formats. */
-static u64 vk_pw_ctx(void)
+static u64 vk_pw_ctx_ms(u32 msn)
 {
     u64 h = VK_SC_SEED_A;
     const u32 v[8] = { VK_PW_VERSION, (u32)s_vk_indep_blend, (u32)vk_mrt_mode(), (u32)s_vk.depth_format,
@@ -193,8 +193,23 @@ static u64 vk_pw_ctx(void)
     h = vk_pw_mix(h, VK_SC_VERSION, strlen(VK_SC_VERSION));
     h = vk_pw_mix(h, v, sizeof v);
     /* [aa] an MSAA run's recipes are its own (the 1x context stays as it was) */
-    if (s_ms.n > 1u) h = vk_pw_mix(h, &s_ms.n, sizeof s_ms.n);
+    if (msn > 1u) h = vk_pw_mix(h, &msn, sizeof msn);
     return h;
+}
+static u64 vk_pw_ctx(void) { return vk_pw_ctx_ms(s_ms.n); }
+
+/* (Dead Souls, 2026-12-25) A recipe recorded with another MSAA setting and the same everything else,
+ * for a 1x pass (vk_idx bit 2 clear), builds the very pipeline this run would: vk_eng_variant_build
+ * reads s_ms only for the MSAA pass's variants. Such a recipe is also kept under this run's context,
+ * so turning MSAA off (0.3.3's High preset) or on does not throw a player's recipes away: a player's
+ * file had 42064 recipes and the prewarm took only the 27997 of this context. 1 = adopted into r. */
+static int vk_pw_adopt(vk_pw_rec* r)
+{
+    if (r->ctx == s_pw.ctx || (r->vk_idx & 4u)) return 0;
+    static const u32 ns[4] = { 1u, 2u, 4u, 8u };
+    for (int i = 0; i < 4; i++)
+        if (ns[i] != (s_ms.n > 1u ? s_ms.n : 1u) && r->ctx == vk_pw_ctx_ms(ns[i])) { r->ctx = s_pw.ctx; return 1; }
+    return 0;
 }
 
 /* The recipe's identity: everything vk_eng_variant_build reads (the render
@@ -315,12 +330,15 @@ static void vk_pw_load(void)
         else {
             s_pw.run = run + 1u;
             vk_pw_lock();
+            u32 adopted = 0;
             for (u32 i = 0; i < n; i++) {
                 vk_pw_rec r;
                 memcpy(&r, f + VK_PW_HEADER + (size_t)i * sizeof r, sizeof r);
                 vk_pw_add_locked(&r, vk_pw_hash(&r), 0);  /* not used by this run yet */
+                if (vk_pw_adopt(&r)) { const u32 b = s_pw.nrec; vk_pw_add_locked(&r, vk_pw_hash(&r), 0); adopted += s_pw.nrec - b; }
             }
             vk_pw_unlock();
+            if (adopted) VK_LOG("pipelines: %u recipes of another MSAA setting taken for this one's 1x passes\n", adopted);
         }
     }
     free(f);

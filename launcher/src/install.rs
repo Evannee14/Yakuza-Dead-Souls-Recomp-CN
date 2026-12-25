@@ -274,8 +274,9 @@ fn sha1_hex(d: &[u8]) -> String {
 
 /// The whole install, on its own thread; `p` carries the progress back to the window.
 /// `patch` None: the Japanese original, no translation.
-pub fn run(root: PathBuf, disc: PathBuf, patch: Option<PathBuf>, p: Shared) {
-    let r = install(&root, &disc, patch.as_deref(), &p);
+/// `dest`: the folder chosen for the game (game/ goes in it), or the port's own folder.
+pub fn run(root: PathBuf, dest: PathBuf, disc: PathBuf, patch: Option<PathBuf>, p: Shared) {
+    let r = install(&root, &dest, &disc, patch.as_deref(), &p);
     save_log(&root, &p, r.as_ref().err());
     if let Ok(mut g) = p.lock() {
         g.done = true;
@@ -420,6 +421,12 @@ fn move_aside(old: &Path, p: &Shared) -> Result<(), String> {
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
             let name = old.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            // (2026-12-25) never onto an earlier copy: two reinstalls in the same second (a folder install is
+            // hard links, instant) made the rename fail with "Directory not empty"
+            let mut secs = secs;
+            while old.with_file_name(format!("{name}.old-{secs}")).exists() {
+                secs += 1;
+            }
             let to = old.with_file_name(format!("{name}.old-{secs}"));
             fs::rename(old, &to).map_err(|e| e.to_string())?;
             note(p, format!("The previous {name} was kept at {}", to.display()));
@@ -460,8 +467,33 @@ fn disc_check(sfo: &[u8], eboot: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn install(root: &Path, disc: &Path, patch: Option<&Path>, p: &Shared) -> Result<(), String> {
-    let stage = root.join("game.installing");
+/// The folder the player chose for the game (install_dir.txt), else the port's own folder.
+/// (2026-12-25) A Steam Deck player wanted the game on the SD card: on Linux the port's folder is
+/// ~/.local/share/deadsouls-port, on the internal drive, wherever the AppImage is.
+pub fn install_dir(root: &Path) -> PathBuf {
+    fs::read_to_string(root.join("install_dir.txt"))
+        .ok()
+        .map(|t| PathBuf::from(t.trim()))
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| root.to_path_buf())
+}
+
+/// Remembers the chosen folder (the port's own folder = no file).
+pub fn set_install_dir(root: &Path, dir: &Path) {
+    let same = fs::canonicalize(dir).ok() == fs::canonicalize(root).ok();
+    if same {
+        let _ = fs::remove_file(root.join("install_dir.txt"));
+    } else {
+        let _ = fs::write(root.join("install_dir.txt"), dir.display().to_string());
+    }
+}
+
+fn install(root: &Path, dest: &Path, disc: &Path, patch: Option<&Path>, p: &Shared) -> Result<(), String> {
+    // the game goes to dest/game; the port's folder keeps the saves, settings, logs and, when dest is elsewhere,
+    // game_location.txt naming the game (import::game_dir, which every reader of the game goes through)
+    fs::create_dir_all(dest).map_err(|e| format!("the install folder {}: {e}", dest.display()))?;
+    let here = fs::canonicalize(dest).ok() == fs::canonicalize(root).ok();
+    let stage = dest.join("game.installing");
     let patch_tmp = root.join("patch.installing");
     let tr_stage = root.join("translation.installing");
     for d in [&stage, &patch_tmp, &tr_stage] {
@@ -484,7 +516,7 @@ fn install(root: &Path, disc: &Path, patch: Option<&Path>, p: &Shared) -> Result
         }
     }
     if !disc_is_dir {
-        let free = fs4::available_space(root).map_err(|e| e.to_string())?;
+        let free = fs4::available_space(dest).map_err(|e| e.to_string())?;
         note(p, format!("Free space: {:.1} GB", free as f64 / 1e9));
         if free < NEED_BYTES {
             return Err(format!(
@@ -564,9 +596,26 @@ fn install(root: &Path, disc: &Path, patch: Option<&Path>, p: &Shared) -> Result
 
     // 3. into place
     set(p, "Finishing…", 0.97);
-    move_aside(&root.join("game"), p)?;
-    fs::rename(&stage, root.join("game")).map_err(|e| e.to_string())?;
-    let _ = fs::remove_file(root.join("game_location.txt"));   // a game used from elsewhere until now
+    // the game installed until now (here or where game_location.txt points) is kept as game.old-<secs> beside
+    // itself (a rename, never a copy), listed for deletion (oldcopy.rs); so is a game already in dest/game
+    let before = crate::import::game_dir(root);
+    if before.join("PS3_GAME").is_dir() || fs::symlink_metadata(&before).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        move_aside(&before, p)?;
+        if let Some(d) = before.parent() {
+            crate::oldcopy::remember_dir(root, d);   // so the copy kept there is listed even once dest is elsewhere
+        }
+    }
+    if before != dest.join("game") {
+        move_aside(&dest.join("game"), p)?;
+        crate::oldcopy::remember_dir(root, dest);
+    }
+    fs::rename(&stage, dest.join("game")).map_err(|e| e.to_string())?;
+    if here {
+        let _ = fs::remove_file(root.join("game_location.txt"));
+    } else {
+        fs::write(root.join("game_location.txt"), dest.join("game").display().to_string()).map_err(|e| e.to_string())?;
+        note(p, format!("Game installed in {}", dest.join("game").display()));
+    }
     if patch.is_some() {
         move_aside(&root.join("translation"), p)?;
         fs::rename(&tr_stage, root.join("translation")).map_err(|e| e.to_string())?;
@@ -592,7 +641,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let p: Shared = Arc::new(Mutex::new(Default::default()));
-        let r = install(&root, Path::new(&disc), None, &p);
+        let r = install(&root, &root, Path::new(&disc), None, &p);
         for l in p.lock().unwrap().log.iter() { println!("install: {l}"); }
         r.expect("install");
         assert!(crate::checks::game(&root).ok, "{}", crate::checks::game(&root).text);

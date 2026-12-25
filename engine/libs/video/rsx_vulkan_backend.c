@@ -1303,6 +1303,7 @@ static void vk_batch_end_pass(void)
     }
 }
 static void vk_bb_forget(void);
+static u32 s_vk_cmd_serial;   /* (2026-12-25) a new command buffer began (vk_eng_motion_blur's constants) */
 static int vk_begin(void)
 {
     /* Any operation other than a continuing draw starts outside a pass. */
@@ -1312,6 +1313,7 @@ static int vk_begin(void)
     VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                     .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
     VK_CHECK(pvkBeginCommandBuffer(s_vk.cmd, &bi), "vkBeginCommandBuffer");
+    s_vk_cmd_serial++;
     if (s_batch.on > 0) s_batch.recording = 1;
     vk_gprof_begin();
     return 0;
@@ -3996,6 +3998,27 @@ static void vk_pt_note(int present, u64 ns)
                           present ? "vkQueuePresentKHR" : "vkAcquireNextImageKHR", ns / 1e6, n, vk_disp_name());
     }
 }
+/* Vsync that never gets an image: some compositors (seen: XWayland on a wlroots one, fullscreen and focused,
+ * 2026-12-25) stop handing FIFO images back -- every acquire then runs into the cap and the game drops to
+ * 1000 / PS3RECOMP_VK_ACQUIRE_MS fps for as long as it lasts (56 minutes there). After
+ * VK_FIFO_FALLBACK_AFTER timed-out acquires in a row under FIFO the swapchain is made again with MAILBOX
+ * (else IMMEDIATE); choosing a present mode in the menu tries FIFO again. PS3RECOMP_VK_FIFO_FALLBACK=0: off. */
+#define VK_FIFO_FALLBACK_AFTER 5u
+static volatile int s_fifo_fallback;        /* FIFO was given up for this run */
+static int s_sc_fifo;                        /* the swapchain is FIFO */
+static u32 s_acq_timeouts;                   /* timed-out acquires in a row */
+static volatile int s_present_dirty;
+static void vk_acq_result(VkResult r)
+{
+    if (r != VK_TIMEOUT && r != VK_NOT_READY) { s_acq_timeouts = 0; return; }
+    if (++s_acq_timeouts < VK_FIFO_FALLBACK_AFTER || !s_sc_fifo || s_fifo_fallback) return;
+    static int off = -1;
+    if (off < 0) { const char* e = getenv("PS3RECOMP_VK_FIFO_FALLBACK"); off = e && e[0] == '0'; }
+    if (off) return;
+    s_fifo_fallback = 1; s_present_dirty = 1; s_acq_timeouts = 0;
+    VK_LOG("[present] vsync (fifo) gave no swapchain image %u times in a row: presenting without vsync "
+           "for this run (PS3RECOMP_VK_FIFO_FALLBACK=0: keep fifo)\n", VK_FIFO_FALLBACK_AFTER);
+}
 static u64 vk_acquire_timeout(void)
 {
     static u64 t;
@@ -4352,11 +4375,17 @@ static int vk_create_swapchain(void)
         VkPresentModeKHR pref = VK_PRESENT_MODE_MAILBOX_KHR;
         if (want && !strcmp(want, "fifo")) pref = VK_PRESENT_MODE_FIFO_KHR;
         else if (want && !strcmp(want, "immediate")) pref = VK_PRESENT_MODE_IMMEDIATE_KHR;
+        const int fb = pref == VK_PRESENT_MODE_FIFO_KHR && s_fifo_fallback;   /* (vk_acq_result) */
+        if (fb) pref = VK_PRESENT_MODE_MAILBOX_KHR;
         VkPresentModeKHR modes[8];
         u32 nm = 8;
         if (pref != VK_PRESENT_MODE_FIFO_KHR && pvkGetPhysicalDeviceSurfacePresentModesKHR &&
-            pvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.phys, s_vk.surface, &nm, modes) >= 0)
+            pvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.phys, s_vk.surface, &nm, modes) >= 0) {
             for (u32 k = 0; k < nm; k++) if (modes[k] == pref) mode = pref;
+            if (fb && mode == VK_PRESENT_MODE_FIFO_KHR)
+                for (u32 k = 0; k < nm; k++) if (modes[k] == VK_PRESENT_MODE_IMMEDIATE_KHR) mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+        }
+        s_sc_fifo = mode == VK_PRESENT_MODE_FIFO_KHR;
         static int said = -1;   /* [overlay] logged again when the menu changes it */
         if (said != (int)mode) { said = (int)mode;
             VK_LOG("present mode: %s\n", mode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox (no vsync queue)"
@@ -4446,9 +4475,9 @@ static void vk_fif_advance(void);
  * (vk_overlay.cpp) sets the variable, then these run on this, the presenting,
  * thread: the frame cap is re-read at the next present, a present mode or a
  * fullscreen change rebuilds the swapchain before the next acquire. */
-static volatile int s_fps_cap_dirty, s_present_dirty;
+static volatile int s_fps_cap_dirty;
 static int vk_set_fps_cap(const char* v) { (void)v; s_fps_cap_dirty = 1; return 1; }
-static int vk_set_present(const char* v) { (void)v; s_present_dirty = 1; return 1; }
+static int vk_set_present(const char* v) { (void)v; s_fifo_fallback = 0; s_acq_timeouts = 0; s_present_dirty = 1; return 1; }   /* a choice tries FIFO again */
 static int vk_set_fullscreen(const char* v)
 {
     if (!s_vk.window) return 0;
@@ -4678,6 +4707,7 @@ static void vk_present_finish(VkCommandBuffer cmd, VkFence fence, VkSemaphore ac
         const u64 ta = ps3_ft_now();         /* (rsx5) timed and bounded (vk_acquire_timeout) */
         const VkResult r = pvkAcquireNextImageKHR(s_vk.device, s_vk.swapchain, vk_acquire_timeout(), acq, VK_NULL_HANDLE, &idx);
         vk_pt_note(0, ps3_ft_now() - ta);
+        vk_acq_result(r);
         if (r == VK_TIMEOUT || r == VK_NOT_READY) { vk_pt_skip(r); sc = 0; }
         else if (r == VK_ERROR_OUT_OF_DATE_KHR) { vk_swapchain_lost(); sc = 0; }
         else if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { VK_LOG("vkAcquireNextImageKHR failed (VkResult %d)\n", (int)r); sc = 0; }
@@ -4880,6 +4910,7 @@ static void vk_present_window_body(void)
                                         s_vk.sem_acquire, VK_NULL_HANDLE, &idx);
     vk_pt_note(0, ps3_ft_now() - ta);
     vk_ps_add(PS_ACQ, ps3_ft_now() - ta);
+    vk_acq_result(r);
     /* not shown: the frame stays open and goes with the next one, as on a failed acquire */
     if (r == VK_TIMEOUT || r == VK_NOT_READY) { vk_pt_skip(r); return; }
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { vk_swapchain_lost(); return; }
@@ -9448,6 +9479,8 @@ enum { VK_PASS_LIGHT, VK_PASS_SSAO_HD, VK_PASS_SSAO_AO, VK_PASS_SSAO_BLUR_H, VK_
        /* [res] PS3RECOMP_VK_ZDIRECT: the depth decode reading the depth target
         * in place (with / without a stencil aspect), the R32F snapshot pass */
        VK_PASS_ZRGBA_D, VK_PASS_ZRGBA_DN, VK_PASS_ZR32,
+       /* (2026-12-25) PS3RECOMP_MOTION_BLUR: the pass, and the set of a 2nd one in a frame */
+       VK_PASS_MBLUR, VK_PASS_MBLUR2,
        VK_PASS_COUNT };
 #define VK_PASS_TEXTURES  3u                /* bindings 1..3: MSL texture(0..2) */
 #define VK_SSAO_UBO_BYTES 512u              /* the engine's bound (s_gs.consts) */
@@ -9500,11 +9533,19 @@ static struct {
     vk_buffer             tone_ubo;
     VkFramebuffer         tone_fb;
     VkImage               tone_fb_img;
+    /* (2026-12-25) PS3RECOMP_MOTION_BLUR: two constant blocks (two blurs a frame),
+     * the target's framebuffer, its render pass (the target's format) */
+    vk_buffer             mb_ubo[2];
+    VkFramebuffer         mb_fb;
+    VkImage               mb_fb_img;
+    VkRenderPass          rp_mb;
+    VkFormat              mb_fmt;
+    u32                   mb_n, mb_serial;         /* blurs recorded in command buffer mb_serial */
 } s_lp;
 /* the parked slot's pass UBOs and descriptor sets (see frames in flight) */
 static struct {
     VkDescriptorSet set[VK_PASS_COUNT], zset[VK_ZRGBA_SETS];
-    vk_buffer       light_ubo, ssao_ubo, tone_ubo;
+    vk_buffer       light_ubo, ssao_ubo, tone_ubo, mb_ubo[2];
     VkDescriptorSet xset[VK_PASS_RING - 1][VK_PASS_COUNT];
     vk_buffer       xlight_ubo[VK_PASS_RING - 1], xssao_ubo[VK_PASS_RING - 1];
 } s_lp_park[VK_FIF_MAX];
@@ -9524,6 +9565,9 @@ static void vk_lp_swap(u32 out, u32 in)
     memcpy(s_lp.zset, s_lp_park[in].zset, sizeof s_lp.zset);
     s_lp.light_ubo = s_lp_park[in].light_ubo; s_lp.ssao_ubo = s_lp_park[in].ssao_ubo;
     s_lp.tone_ubo = s_lp_park[in].tone_ubo;
+    memcpy(s_lp_park[out].mb_ubo, s_lp.mb_ubo, sizeof s_lp.mb_ubo);
+    memcpy(s_lp.mb_ubo, s_lp_park[in].mb_ubo, sizeof s_lp.mb_ubo);
+    s_lp.mb_n = 0;
 }
 
 static struct { u32 depth, w, h, dst; } s_zrgba[VK_ZRGBA_MAX];
@@ -9610,6 +9654,9 @@ static int vk_pass_init(void)
                               VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) || !s_lp.ssao_ubo.coherent ||
         vk_create_host_buffer(&s_lp.tone_ubo, 64, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) || !s_lp.tone_ubo.coherent)
         return -1;
+    for (u32 k = 0; k < 2; k++)
+        if (vk_create_host_buffer(&s_lp.mb_ubo[k], 128, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) || !s_lp.mb_ubo[k].coherent)
+            return -1;
     /* the parked slot's own group (frames in flight) */
     { const u32 o = s_fif_cur ^ 1u;
       VkDescriptorSetAllocateInfo d2 = dai; d2.pSetLayouts = layouts;
@@ -9627,6 +9674,10 @@ static int vk_pass_init(void)
           vk_create_host_buffer(&s_lp_park[o].tone_ubo, 64, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) ||
           !s_lp_park[o].tone_ubo.coherent)
           return -1;
+      for (u32 k = 0; k < 2; k++)
+          if (vk_create_host_buffer(&s_lp_park[o].mb_ubo[k], 128, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) ||
+              !s_lp_park[o].mb_ubo[k].coherent)
+              return -1;
       /* (rsx5) VK_PASS_RING: the extra light / SSAO groups, both slots */
       for (u32 r = 0; r + 1u < VK_PASS_RING; r++) {
           VkDescriptorSetAllocateInfo x1 = dai; x1.pSetLayouts = layouts;
@@ -10491,6 +10542,64 @@ static int vk_lfx_tone(const vk_eng_obj* src)
     return 1;
 }
 
+/* (2026-12-25) rsx_draw_backend.motion_blur, PS3RECOMP_MOTION_BLUR (the engine's
+ * eng_mb_after_draw: after the draw that puts the finished 3D picture on the
+ * presented surface, before the HUD): kVkMotionBlurFS over the target, reading
+ * a copy of it (color_snapshot) and the scene's depth through its depth view
+ * (PS3RECOMP_VK_ZDIRECT, the default). prm: 16 matrix rows, the map (4), z
+ * scale and offset, strength, max length, the scene's guest w and h (26).
+ * In the frame's batch, like the other passes; two a frame at most (the
+ * constants of a recorded one must not be rewritten). 1 = done. */
+static int vk_eng_motion_blur(void* user, u32 color, u32 depth, const float* prm, u32 n)
+{
+    vk_eng_obj* const s = vk_eng_get(color, VK_ENG_COLOR);
+    vk_eng_obj* const z = vk_eng_get(depth, VK_ENG_DEPTH);
+    if (!s || !z || !z->zv.view || !prm || n < 26 || vk_pass_init()) return 0;
+    if (s_lp.mb_fmt && s_lp.mb_fmt != s->fmt) {
+        static int warned;
+        if (!warned) { VK_LOG("motion blur: the target changed format (%d -> %d): off\n", (int)s_lp.mb_fmt, (int)s->fmt); warned = 1; }
+        return 0;
+    }
+    s_lp.mb_fmt = s->fmt;
+    VkRenderPass rp = vk_pass_render_pass(&s_lp.rp_mb, s->fmt, 1);
+    VkPipeline pipe = vk_pass_pipeline(VK_PASS_MBLUR, kVkMotionBlurFS, "motion blur", rp, 1);
+    if (!pipe) return 0;
+    if (!s_lp.mb_fb || s_lp.mb_fb_img != s->im.img) {
+        if (s_lp.mb_fb) { vk_batch_flush(); vk_fif_wait_other(); pvkDestroyFramebuffer(s_vk.device, s_lp.mb_fb, NULL); }
+        s_lp.mb_fb = vk_pass_framebuffer(rp, &s->im.view, 1, s->w, s->h);
+        s_lp.mb_fb_img = s_lp.mb_fb ? s->im.img : VK_NULL_HANDLE;
+        if (!s_lp.mb_fb) return 0;
+    }
+    /* two in one command buffer at most: a recorded pass's constants must stay */
+    if (vk_begin()) return 0;
+    if (s_lp.mb_serial != s_vk_cmd_serial) { s_lp.mb_serial = s_vk_cmd_serial; s_lp.mb_n = 0; }
+    if (s_lp.mb_n >= 2) return 0;
+    const u32 snap = vk_eng_color_snapshot(user, color);
+    if (!snap) return 0;
+    if (vk_begin()) return 0;                              /* the copy was submitted (no batch): a new buffer */
+    if (s_lp.mb_serial != s_vk_cmd_serial) { s_lp.mb_serial = s_vk_cmd_serial; s_lp.mb_n = 0; }
+    u32 zw = vk_res_obj_px_x(z, (u32)prm[24]), zh = vk_res_obj_px(z, (u32)prm[25]);
+    if (!zw || zw > z->w) zw = z->w;
+    if (!zh || zh > z->h) zh = z->h;
+    float u[28];
+    memcpy(u, prm, 24 * sizeof(float));                 /* m[4], map, zp */
+    u[24] = (float)s->w; u[25] = (float)s->h; u[26] = (float)zw; u[27] = (float)zh;
+    const u32 k = s_lp.mb_n++;
+    memcpy(s_lp.mb_ubo[k].ptr, u, sizeof u);
+    const VkDescriptorSet set = s_lp.set[k ? VK_PASS_MBLUR2 : VK_PASS_MBLUR];
+    vk_pass_write_set(set, &s_lp.mb_ubo[k], s_eobj[snap].im.view, z->zv.view, VK_NULL_HANDLE);
+    vk_pass_record(rp, s_lp.mb_fb, pipe, set, s->w, s->h);
+    vk_barrier_all();
+    { static int logged;
+      if (!logged++) VK_LOG("motion blur: first pass on %ux%u (fmt %d, scaled %d) from copy %u, depth %ux%u view %p; "
+                            "m0 %g %g %g %g m3 %g %g %g %g map %g %g %g %g zp %g %g %g %g sz %g %g %g %g, batch %d\n",
+                            s->w, s->h, (int)s->fmt, (int)s->scaled, snap, z->w, z->h, (void*)z->zv.view,
+                            u[0], u[1], u[2], u[3], u[12], u[13], u[14], u[15], u[16], u[17], u[18], u[19],
+                            u[20], u[21], u[22], u[23], u[24], u[25], u[26], u[27], (int)s_batch.recording); }
+    if (!s_batch.recording && vk_submit_and_wait()) return 0;
+    return 1;
+}
+
 /* Before the object table goes (vk_eng_shutdown): the passes' own objects.
  * The COLOR handles they made go with the table. */
 static void vk_eng5_shutdown(void)
@@ -10501,6 +10610,10 @@ static void vk_eng5_shutdown(void)
         for (u32 k = 0; k < 4; k++) if (s_lp.ssao_fb[k]) pvkDestroyFramebuffer(d, s_lp.ssao_fb[k], NULL);
         for (u32 k = 0; k < 3; k++) if (s_lp.lfx_fb[k]) pvkDestroyFramebuffer(d, s_lp.lfx_fb[k], NULL);
         if (s_lp.tone_fb) pvkDestroyFramebuffer(d, s_lp.tone_fb, NULL);
+        if (s_lp.mb_fb) pvkDestroyFramebuffer(d, s_lp.mb_fb, NULL);
+        if (s_lp.rp_mb) pvkDestroyRenderPass(d, s_lp.rp_mb, NULL);
+        for (u32 k = 0; k < 2; k++) vk_destroy_buffer(&s_lp.mb_ubo[k]);
+        for (u32 f = 0; f < VK_FIF_MAX; f++) for (u32 k = 0; k < 2; k++) vk_destroy_buffer(&s_lp_park[f].mb_ubo[k]);
         vk_destroy_image(&s_lp.lfx_hd);
         vk_destroy_image(&s_lp.lfx_a);
         vk_destroy_image(&s_lp.lfx_b);
@@ -10589,6 +10702,7 @@ static const rsx_draw_backend s_vk_engine_backend = {
     .depth_target_release = vk_eng_release,
     .depth_snapshot       = vk_eng_depth_snapshot,
     .color_snapshot       = vk_eng_color_snapshot,
+    .motion_blur          = vk_eng_motion_blur,      /* (2026-12-25) PS3RECOMP_MOTION_BLUR */
     .color_target_create_guest = vk_eng_color_target_create_guest,   /* (fx12) */
     .color_reduce         = vk_eng_color_reduce,                     /* (fx12) */
     .depth_snapshot_rgba8 = vk_eng_depth_snapshot_rgba8,
@@ -11497,6 +11611,12 @@ static int vk_pump_messages_body(void)
             /* Esc is the game's (START by default, read by cellPad); bound to no
              * control it releases the captured mouse. The PC menu is F2 [overlay]. */
             else if (!e.key.repeat) cellPad_host_window_event(2);
+        }
+        else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F8 && !e.key.repeat) {
+            /* (2026-12-25) F8: the next frame stepped into captures/frame_<date> (rsx_draw_engine.c, KZ_STEP) */
+            extern volatile int g_rsx_step_key;
+            g_rsx_step_key = 1;
+            vk_overlay_notice("Capturing a frame (F8)...");
         }
         else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F9 && !e.key.repeat) {
             s_pl.mark = 1;

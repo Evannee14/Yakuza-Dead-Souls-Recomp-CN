@@ -141,6 +141,8 @@ export PS3RECOMP_SHADOW_RES=${PS3RECOMP_SHADOW_RES:-1}
 export PS3RECOMP_VP_PRECISE=${PS3RECOMP_VP_PRECISE:-1}
 # Internal resolution 1080p (1.5x of the PS3's 720p), the user's monitor; 720p/1440p/4k also take.
 export PS3RECOMP_RENDER_SCALE=${PS3RECOMP_RENDER_SCALE:-1080p}
+# (2026-12-25) Camera motion blur at 50% (F2 > Graphics > Motion blur, live; 0 = off), every preset: the HUD stays sharp.
+export PS3RECOMP_MOTION_BLUR=${PS3RECOMP_MOTION_BLUR:-50}
 # Live knobs: edit work/toggles.txt while the game runs (NAME=value per line, re-read every 250 ms).
 export PS3_TOGGLE_FILE=${PS3_TOGGLE_FILE:-$W/toggles.txt}
 # The inFAMOUS 2 native job rewrites, by job number: not Kenzan's jobs.

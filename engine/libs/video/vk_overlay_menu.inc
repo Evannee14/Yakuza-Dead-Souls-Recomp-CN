@@ -477,6 +477,9 @@ static void page_graphics(Rows& R)
         .st(s_ui.dof == 1 && !s_census && !ps3_title_view_provided() ? "No game camera yet: off everywhere until you play." : "");
     mrow_toggle(R, "edge", "Edge blur", s_ui.edge_blur, [](bool on) { s_ui.edge_blur = on; apply_setting(V_EDGE_BLUR, on ? "1" : "0"); })
         .d("The game's soft screen edges.").c(0).live(V_EDGE_BLUR);
+    mrow_choice(R, "mblur", "Motion blur", vs({ "Off", "25%", "50%", "75%", "100%" }), s_ui.mblur,
+                [](int i) { s_ui.mblur = i; apply_setting(V_MBLUR, kMblur[i]); })
+        .d("Blur when the camera moves (a PC extra; the HUD stays sharp).").c(1).live(V_MBLUR);
 }
 
 /* ---- Audio: volume and the languages (the lists are this disc's) ---- */
