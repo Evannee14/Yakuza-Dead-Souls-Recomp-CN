@@ -44,8 +44,8 @@
 01124074	堕天使饭野
 01124108	神室雪月花
 01124120	指尖的去向
-01124140	流星
-01124168	夏日回忆
+01124140	Shooting Star
+01124168	summer memories
 01124190	MachineGun Kiss
 011241c0	Rain Drops
 011241d0	Get to the Top

@@ -296,6 +296,59 @@ def auth_extra():
     return _auth_extra
 
 
+def load_lyrics(path):
+    """Karaoke cutscene lyrics (--lyrics): a TSV kept outside git (lyrics are copyrighted; the player's own sheet,
+    _scratch/karaoke/lyrics_cn.tsv): row<TAB>scene<TAB>line<TAB>start<TAB>end<TAB>time<TAB>song<TAB>same as[<TAB>English]
+    <TAB>Chinese; '#' lines are comments. An empty Chinese cell takes the row named in 'same as' (#N, or #N+M for
+    one subtitle holding both lines, joined by a line break); '/' in the Chinese breaks the line. Each line joins
+    auth_extra.txt's (scene, start) table. Problems are listed by row number (the lyrics are not printed)."""
+    rows = {}
+    for line in open(path, encoding="utf-8-sig").read().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        f = line.split("\t")
+        rows[f[0].strip()] = f
+
+    def text(r, seen):
+        f = rows[r]
+        t = f[9].strip() if len(f) > 9 else ""
+        if t:
+            return t
+        ref = f[7].strip().lstrip("#") if len(f) > 7 else ""
+        if not ref:
+            return None
+        parts = [x.strip().lstrip("#") for x in ref.split("+")]
+        if r in seen or any(x not in rows for x in parts):
+            raise ValueError(f"--lyrics: row {r}: 'same as' {f[7].strip()} names no row (or loops)")
+        got = [text(x, seen | {r}) for x in parts]
+        return None if None in got else " / ".join(got)
+
+    ex, bad = auth_extra(), []
+    for r, f in rows.items():
+        t = text(r, frozenset())
+        if t is None:
+            continue
+        t = "\\n".join(x.strip() for x in t.split("/"))
+        try:
+            b = cnfont.enc(t)
+        except Exception:
+            miss = []
+            for ch in t:
+                try:
+                    cnfont.enc(ch)
+                except Exception:
+                    miss.append(ch)
+            bad.append(f"row {r}: not in the font: {''.join(sorted(set(miss)))}")
+            continue
+        if len(b) > 0xFF:
+            bad.append(f"row {r}: {len(b)} bytes (255 at most)")
+            continue
+        ex[(f[1].strip().lower(), int(f[3]))] = b
+    if bad:
+        raise SystemExit("--lyrics " + path + ":\n  " + "\n  ".join(bad))
+    return len(rows)
+
+
 def scene_name(where):
     """the scene a cutscene file belongs to: a010 for data/auth/a010/a010.par/a010_cmn.par/Auth.bin,
     s1015_hand_npc_01 for data/zact.par/s1015_hand_npc_01/s1015_hand_npc_01.par/s1015_hand_npc_01_cmn.par/Auth.bin"""
@@ -988,7 +1041,10 @@ def main():
     ap.add_argument("--take-us-changed", action="append", default=[])
     ap.add_argument("--eboot", help="the US EBOOT.elf: table cells the program matches (table_keys.tsv) take the "
                     "text our menu patch gives its strings")
+    ap.add_argument("--lyrics", help="karaoke cutscene lyrics sheet (load_lyrics; kept outside git)")
     a = ap.parse_args()
+    if a.lyrics:
+        print(f"lyrics: {load_lyrics(a.lyrics)} rows from {a.lyrics}")
     if a.eboot:
         load_keys(a.eboot)
 
