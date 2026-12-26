@@ -339,6 +339,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("this PKG has no {}: it is not 美希命's Chinese patch", "这个 PKG 中没有 {}：它不是美希命的汉化补丁"),
     ("{} in this PKG is not the one expected: this version needs 美希命's Chinese patch v2", "这个 PKG 中的 {} 与预期不符：此版本需要美希命汉化补丁 v2"),
     ("{} in the PKG is not the one expected: this version needs 美希命's Chinese patch v2", "PKG 中的 {} 与预期不符：此版本需要美希命汉化补丁 v2"),
+    ("the installed game's files are encrypted (copied from an ISO that was not decrypted): decrypt the ISO, then install it from the Install tab", "已安装的游戏文件是加密的（从未解密的 ISO 复制而来）：请先解密 ISO，然后在“安装”页安装"),
     ("{} of the installed game is not the US disc's (BLUS30826 v1.00): verify the game files", "已安装游戏中的 {} 与美版光盘（BLUS30826 v1.00）不一致：请校验游戏文件"),
     ("{}: the built file is not the expected one (please report this)", "{}：生成的文件与预期不符（请报告此问题）"),
     ("{}: not the US executable the Chinese menus were made for", "{}：不是中文菜单所对应的美版可执行文件"),

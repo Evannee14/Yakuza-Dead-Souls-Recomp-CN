@@ -1035,6 +1035,12 @@ pub fn check_pkg(recipe: &Value, pkg: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The installed EBOOT.BIN is a SELF ("SCE\0"), as on a decrypted disc; an encrypted dump's is noise.
+fn game_decrypted(usrdir: &Path) -> bool {
+    let mut h = [0u8; 4];
+    fs::File::open(usrdir.join("EBOOT.BIN")).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut h)).is_ok() && &h == b"SCE\0"
+}
+
 /// Build translation-cn/ (`out`) from the installed US game (`usrdir`), the CN PKG and the package's EBOOT.
 pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path, p: &Shared) -> Result<String, String> {
     let mut k = Pkg::open(pkg)?;
@@ -1056,6 +1062,12 @@ pub fn build(recipe: &Value, usrdir: &Path, pkg: &Path, eboot: &Path, out: &Path
                 let path = usrdir.join(rel);
                 let b = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
                 if sha1(&b) != want {
+                    // a game copied by hand from an ISO that was never decrypted: the installer refuses such an
+                    // ISO, but a hand copy skips it, and every data file is noise (a player's report, 2026-12-26)
+                    if !game_decrypted(usrdir) {
+                        return Err("the installed game's files are encrypted (copied from an ISO that was not decrypted): \
+                                    decrypt the ISO, then install it from the Install tab".into());
+                    }
                     return Err(format!("{rel} of the installed game is not the US disc's (BLUS30826 v1.00): verify the game files"));
                 }
                 Some(b)
@@ -1264,6 +1276,24 @@ pub fn install(lay: &crate::layout::Layout, pkg: &Path, p: &Shared) -> Result<St
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    /// An encrypted hand-copied game is told apart (its EBOOT.BIN is no SELF), and the message is in the Chinese table.
+    #[test]
+    fn encrypted_game_told() {
+        let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-encrypted");
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        assert!(!game_decrypted(&d), "no EBOOT.BIN");
+        fs::write(d.join("EBOOT.BIN"), [0x9du8, 0x41, 0x07, 0xe2, 0, 0, 0, 0]).unwrap();
+        assert!(!game_decrypted(&d), "noise");
+        fs::write(d.join("EBOOT.BIN"), b"SCE\0\0\0\0\x02").unwrap();
+        assert!(game_decrypted(&d), "SELF");
+        fs::remove_dir_all(&d).unwrap();
+        crate::i18n::set_zh(true);
+        let m = "the installed game's files are encrypted (copied from an ISO that was not decrypted): \
+                 decrypt the ISO, then install it from the Install tab";
+        assert!(crate::i18n::tr(m).starts_with("已安装"), "{}", crate::i18n::tr(m));
+    }
 
     /// DS_TEST_RECIPE=<cn_build.json> DS_TEST_USRDIR=<the US game's USRDIR> DS_TEST_PKG=<the CN PKG>
     /// DS_TEST_EBOOT=<EBOOT.elf> DS_TEST_OUT=<scratch folder>: the whole layer built and checked by its SHA-1s.
