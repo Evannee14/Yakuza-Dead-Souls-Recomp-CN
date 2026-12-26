@@ -15,6 +15,7 @@ mod lang;
 mod verify;
 mod shaders;
 mod oldcopy;
+mod dlc;
 mod chinese;
 mod i18n;
 
@@ -62,6 +63,8 @@ struct App {
     /// (2026-12-25) the folder the game is installed in (install.rs install_dir; the port's folder by default)
     install_dir: String,
     patch_path: String,
+    /// (2026-12-26) the DLC packages to install (dlc.rs), separated by ';'
+    dlc_paths: String,
     job: Option<install::Shared>,
     /// V1.0.3: the game-file check (verify.rs), and whether one is due when the running install ends
     verify_job: Option<install::Shared>,
@@ -181,6 +184,7 @@ impl App {
             disc_path: String::new(),
             install_dir: String::new(),
             patch_path: String::new(),
+            dlc_paths: String::new(),
             job: None,
             verify_job: None,
             verify_after_install: false,
@@ -1139,6 +1143,7 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
                 anew into the folder above, and the current copy is kept as game.old-… until you delete it.", cur.display()))
                 .color(MUTED).size(13.0));
         }
+        dlc_row(ui, app, running);
     });
     ui.add_space(12.0);
     let ready = !running && !app.disc_path.trim().is_empty();
@@ -1183,6 +1188,39 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
     }
     verify_section(ui, app);
     shader_section(ui, app);
+}
+
+/// (2026-12-26) Optional DLC, on the Install tab: the player's own DLC packages (dlc.rs), unpacked into the
+/// virtual HDD. Its own button: the DLC goes in before or after the game, and a reinstall of the game keeps it.
+fn dlc_row(ui: &mut egui::Ui, app: &mut App, running: bool) {
+    ui.add_space(8.0);
+    ui.label(RichText::new("DLC (optional)").font(title(17.0)));
+    ui.label(RichText::new("Your own DLC packages for the US game (.pkg files, one or more): the two packs of costumes and \
+        missions. No licence file (.rap) is needed.").color(MUTED).size(14.0));
+    let mut go = false;
+    ui.horizontal(|ui| {
+        ui.add_enabled(!running, egui::TextEdit::singleline(&mut app.dlc_paths)
+            .desired_width((ui.available_width() - 250.0).max(160.0)));
+        if ui.add_enabled(!running, egui::Button::new(tr("PKG…"))).clicked() {
+            if let Some(f) = rfd::FileDialog::new().add_filter("PKG", &["pkg", "PKG"]).pick_files() {
+                app.dlc_paths = f.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(";");
+            }
+        }
+        go = ui.add_enabled(!running && !app.dlc_paths.trim().is_empty(), egui::Button::new(tr("Install DLC"))).clicked();
+    });
+    let have = dlc::installed(&app.lay.work);
+    if !have.is_empty() {
+        ui.label(RichText::new(format!("DLC installed: {}", have.join(", "))).color(MUTED).size(13.0));
+    }
+    if go {
+        let pkgs: Vec<PathBuf> = app.dlc_paths.split(';').map(|s| s.trim().trim_matches('"')).filter(|s| !s.is_empty()).map(PathBuf::from).collect();
+        let shared: install::Shared = Default::default();
+        let (data, work, job) = (app.lay.data.clone(), app.lay.work.clone(), shared.clone());
+        std::thread::spawn(move || dlc::run(data, work, pkgs, job));
+        app.job = Some(shared);
+        app.verify_after_install = false;
+        app.shaders_after_verify = false;
+    }
 }
 
 /// (2026-12-04) The setup after an install -- install, file check, shaders -- in one card at the top of Home
@@ -1671,6 +1709,19 @@ fn main() -> eframe::Result {
         for l in &g.log {
             println!("{l}");
         }
+        std::process::exit(if g.error.is_none() { 0 } else { 1 });
+    }
+    if a.len() >= 3 && a[1] == "--add-dlc" {
+        // (2026-12-26) the Install tab's DLC button without the window: --add-dlc <pkg> [<pkg> ...]. Exit 0 =
+        // installed. Also written to work/logs/add-dlc.txt.
+        let lay = layout::Layout::detect(find_root());
+        let p: install::Shared = Default::default();
+        dlc::run(lay.data.clone(), lay.work.clone(), a[2..].iter().map(PathBuf::from).collect(), p.clone());
+        let g = p.lock().unwrap();
+        let text = g.log.join("\n") + &g.error.as_ref().map(|e| format!("\nError: {e}")).unwrap_or_default();
+        println!("{text}");
+        let _ = std::fs::create_dir_all(lay.work.join("logs"));
+        let _ = std::fs::write(lay.work.join("logs").join("add-dlc.txt"), &text);
         std::process::exit(if g.error.is_none() { 0 } else { 1 });
     }
     if a.len() == 3 && a[1] == "--add-chinese" {
