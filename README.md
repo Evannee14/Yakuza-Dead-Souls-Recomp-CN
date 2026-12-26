@@ -103,12 +103,12 @@ BLUS30826 saves; RPCS3 saves can be copied in).*
 - 部分小游戏、教学目标、邮件等中文内容尚未在游戏中全部验证，如发现英文、乱码或错位，欢迎反馈。<br>
   *Some Chinese text (minigames, tutorial goals, mail) has not all been seen in play yet: please report any
   English, garbled or misplaced text.*
-- 卡拉OK 歌词：卡拉OK 小游戏的歌词与歌曲标题画面使用日版原版（日文；美版为罗马音和英文）。卡拉OK 过场动画中的歌词字幕仍为英文
-  （日版这些场景没有字幕，汉化补丁中也没有），我们不自行翻译歌词；如以后取得官方中文歌词再考虑加入。<br>
+- 卡拉OK 歌词：卡拉OK 小游戏的歌词与歌曲标题画面使用日版原版（日文；美版为罗马音和英文）。卡拉OK 过场动画中的歌词字幕为中文，
+  采用后续作品官方中文版的歌词与歌名（个别字因字库缺字略作替换）；“指尖的去向”暂为我们的译名。<br>
   *Karaoke lyrics: the karaoke minigame shows the Japanese release's lyrics and song title cards (Japanese; the US
-  release has romaji and English). The lyric subtitles in the karaoke cutscenes stay English (the Japanese scenes
-  have none, so the Chinese patch has none either); we don't translate lyrics ourselves, but may add official
-  Chinese lyrics later.*
+  release has romaji and English). The lyric subtitles in the karaoke cutscenes are in Chinese, using the official
+  Chinese lyrics and song titles from later games (a few characters swapped for ones the font has); 指尖的去向 is still
+  our own title.*
 
 遇到问题请 [提交 issue](../../issues)，并附上日志 `work/logs/last_run_err.txt`（启动器“日志”页可查看）。
 
