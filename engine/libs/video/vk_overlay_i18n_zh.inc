@@ -704,6 +704,9 @@
 
 /* ---- (Dead Souls) the port's own lines */
 { "Yakuza: Dead Souls PC port", "如龙 OF THE END PC 移植版" },
+{ "Motion blur", "动态模糊" },
+{ "Blur when the camera moves (a PC extra; the HUD stays sharp).", "镜头移动时的模糊效果（PC 版新增；HUD 保持清晰）。" },
+{ "Capturing a frame (F8)...", "正在截取一帧（F8）…" },
 { "Engine: ps3recomp, from the inFAMOUS 2 port by Sami Enazi", "引擎：ps3recomp，源自 Sami Enazi 的 inFAMOUS 2 移植版" },
 { "No mods folder: start the game from the launcher (or set PS3_GAME_MODS_DIR).", "没有模组文件夹：请从启动器启动游戏（或设置 PS3_GAME_MODS_DIR）。" },
 { "The launcher checks for new releases each time it opens.", "启动器每次打开时都会检查新版本。" },
