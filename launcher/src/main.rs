@@ -1128,12 +1128,12 @@ fn install_tab(ui: &mut egui::Ui, app: &mut App) {
         ui.horizontal(|ui| {
             ui.add_enabled(!running, egui::TextEdit::singleline(&mut app.install_dir)
                 .desired_width((ui.available_width() - 200.0).max(160.0)));
-            if ui.add_enabled(!running, egui::Button::new("Folder…")).clicked() {
+            if ui.add_enabled(!running, egui::Button::new(tr("Folder…"))).clicked() {
                 if let Some(f) = rfd::FileDialog::new().pick_folder() {
                     app.install_dir = f.display().to_string();
                 }
             }
-            if ui.add_enabled(!running, egui::Button::new("Default")).clicked() {
+            if ui.add_enabled(!running, egui::Button::new(tr("Default"))).clicked() {
                 app.install_dir = app.root.display().to_string();
             }
         });
