@@ -243,7 +243,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("The previous {} was kept at {}", "之前的 {} 已保留在 {}"),
     ("Install folder", "安装位置"),
     ("DLC (optional)", "DLC（可选）"),
-    ("Your own DLC packages for the US game (.pkg files, one or more): the two packs of costumes and missions. No licence file (.rap) is needed.", "你自己的美版游戏 DLC 安装包（.pkg 文件，可选一个或多个）：两个服装和任务包。不需要许可证文件（.rap）。"),
+    ("Your own DLC packages for the US game (.pkg files, one or more): the two packs of costumes and missions. No licence file (.rap) is needed.", "你自己的美版游戏 DLC 安装包（.pkg 文件，可选一个或多个）：共两个，内含追加服装和任务。不需要许可证文件（.rap）。"),
     ("PKG…", "PKG…"),
     ("Install DLC", "安装 DLC"),
     ("DLC installed: {}", "已安装的 DLC：{}"),
