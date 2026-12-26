@@ -1,6 +1,6 @@
 [package]
 name = "deadsouls-launcher"
-version = "0.3.3-5"
+version = "0.3.3-6"
 edition = "2021"
 description = "Launcher and settings for the Yakuza: Dead Souls PC port"
 
