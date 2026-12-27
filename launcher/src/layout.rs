@@ -169,10 +169,14 @@ impl Layout {
         // (Chinese edition) the Chinese layer and the menus' text patch (chinese.rs builds both)
         let cn = crate::chinese::dir(&self.data);
         let cn_env: Vec<(&str, String)> = if lang == crate::lang::Lang::Cn && crate::chinese::ready(&self.data) {
-            vec![
+            let mut v = vec![
                 ("PS3_TRANSLATION_DIR", cn.display().to_string()),
                 ("PS3_TEXT_PATCH", cn.join(crate::chinese::TEXT_PATCH).display().to_string()),
-            ]
+            ];
+            if let Some(m) = crate::chinese::savedlg_map(&self.work) {
+                v.push(("PS3_SAVEDLG_CHARMAP", m.display().to_string()));
+            }
+            v
         } else {
             vec![]
         };

@@ -22,6 +22,22 @@ pub const FORMAT: &str = "dscn-build 1";
 /// written last into translation-cn/: the layer is complete
 pub const DONE: &str = "build.ok";
 pub const TEXT_PATCH: &str = "text_patch.txt";
+/// (2026-12-26) the save list's character map (repo tools/cn_text/savedlg_map.py; engine vk_overlay_saves.cpp,
+/// PS3_SAVEDLG_CHARMAP): the game writes a save's description as plain Shift-JIS, so characters drawn in borrowed
+/// font cells would read as the cells' Japanese characters in the list
+const SAVEDLG_MAP: &str = include_str!("../../translation/cn/font/savedlg_map.tsv");
+
+/// The character map in work/, written when missing or changed. None if it cannot be written.
+pub fn savedlg_map(work: &Path) -> Option<PathBuf> {
+    let p = work.join("savedlg_map.tsv");
+    if fs::read(&p).map(|b| b != SAVEDLG_MAP.as_bytes()).unwrap_or(true) {
+        let tmp = work.join("savedlg_map.tsv.new");
+        fs::create_dir_all(work).ok()?;
+        fs::write(&tmp, SAVEDLG_MAP).ok()?;
+        fs::rename(&tmp, &p).ok()?;
+    }
+    Some(p)
+}
 
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()

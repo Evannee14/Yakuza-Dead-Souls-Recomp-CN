@@ -48,6 +48,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <float.h>
@@ -211,6 +212,59 @@ static void answer(int action, int index)   /* s_m held */
 
 static std::string cstr(const char* s, size_t cap) { return std::string(s, strnlen(s, cap)); }
 
+/* (2026-12-26, Chinese edition) PS3_SAVEDLG_CHARMAP=<file>: characters to show in place of others in a save's
+ * TITLE / SUB_TITLE / DETAIL, one "<from><TAB><to>" line each (UTF-8). A title with a redrawn font writes its
+ * text into PARAM.SFO as plain Shift-JIS, so a character drawn in a borrowed cell reads as the cell's own
+ * character ("游窒寧杪" for "游戏时间"); the map shows what the game draws. Files stay as the title wrote them. */
+static const std::unordered_map<uint32_t, std::string>& charmap()
+{
+    static const std::unordered_map<uint32_t, std::string> m = [] {
+        std::unordered_map<uint32_t, std::string> r;
+        const char* path = getenv("PS3_SAVEDLG_CHARMAP");
+        FILE* f = path && *path ? fopen(path, "rb") : nullptr;
+        if (!f) return r;
+        char line[64];
+        while (fgets(line, sizeof line, f)) {
+            char* tab = strchr(line, '\t');
+            if (!tab || tab == line) continue;
+            std::string to(tab + 1);
+            while (!to.empty() && (to.back() == '\n' || to.back() == '\r')) to.pop_back();
+            const unsigned char* p = (const unsigned char*)line;
+            uint32_t cp = 0;
+            int len = p[0] < 0x80 ? 1 : (p[0] >> 5) == 6 ? 2 : (p[0] >> 4) == 14 ? 3 : (p[0] >> 3) == 30 ? 4 : 0;
+            if (!len || tab - line != len || to.empty()) continue;
+            cp = len == 1 ? p[0] : p[0] & (0x7F >> len);
+            for (int i = 1; i < len; i++) cp = (cp << 6) | (p[i] & 0x3F);
+            r[cp] = to;
+        }
+        fclose(f);
+        fprintf(stderr, "[savedlg] character map: %zu characters from %s\n", r.size(), path);
+        return r;
+    }();
+    return m;
+}
+
+static std::string mapped(const std::string& s)
+{
+    const auto& m = charmap();
+    if (m.empty()) return s;
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = (unsigned char)s[i];
+        const int len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+        if (len > 1 && i + len <= s.size()) {
+            uint32_t cp = c & (0x7F >> len);
+            for (int k = 1; k < len; k++) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
+            auto it = m.find(cp);
+            if (it != m.end()) { out += it->second; i += len; continue; }
+        }
+        out.append(s, i, (size_t)(i + len <= s.size() ? len : 1));
+        i += i + len <= s.size() ? len : 1;
+    }
+    return out;
+}
+
 /* ---- the provider (any guest thread) ----------------------------------------- */
 static int sd_show(const ps3_savedlg_request* rq, int* action, int* index)
 {
@@ -226,9 +280,9 @@ static int sd_show(const ps3_savedlg_request* rq, int* action, int* index)
         const ps3_savedlg_entry& e = rq->entries[i];
         SdRow r;
         r.dir = cstr(e.dir, sizeof e.dir);
-        r.title = cstr(e.title, sizeof e.title);
-        r.sub = cstr(e.subtitle, sizeof e.subtitle);
-        r.detail = cstr(e.detail, sizeof e.detail);
+        r.title = mapped(cstr(e.title, sizeof e.title));
+        r.sub = mapped(cstr(e.subtitle, sizeof e.subtitle));
+        r.detail = mapped(cstr(e.detail, sizeof e.detail));
         r.mtime = e.mtime;
         r.is_new = e.is_new != 0;
         r.icon = icon_get(e.icon, e.icon_size);   /* decoded here, off the render thread */
