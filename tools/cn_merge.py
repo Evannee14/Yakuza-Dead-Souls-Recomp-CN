@@ -259,6 +259,14 @@ def merge_par(us, jp, cn, where, stats):
                 us.set_body(ju, data, 0, 0)
                 changed = True
             continue
+        if full.lower() in msg_us():
+            # a dialogue script whose logic the US changed (msg_us.txt): the US script with our Chinese
+            data = merge_msg_us(us.plain(ju), full.lower())
+            if data != us.plain(ju):
+                us.set_body(ju, data, 0, 0)
+                changed = True
+            stats["dialogue kept from the US (our Chinese, msg_us.txt)"] += 1
+            continue
         fl, size, _, _ = cn.entries[jc]
         us.set_body(ju, cn.bodies[jc], fl, size)
         stats["taken from CN"] += 1
@@ -269,6 +277,132 @@ def merge_par(us, jp, cn, where, stats):
             if stats["CN entry the US lacks (left out)"] <= 20:
                 print(f"  note: {where}/{path}: the US archive has no such entry, left out", file=sys.stderr)
     return changed
+
+
+# ---- dialogue scripts the US changed (msg_us.txt) ---------------------------------------------------
+# A .msg (wdr.par/msg) is big-endian: 0x0e u16 name count, 0x10 u32 name table offset; tables from 0x14 (events;
+# line rows of u16 byte length, u8 command count, u8, u32 text offset, u32 command offset); 16-byte command
+# records (first byte 1..3) up to the strings (NUL-ended); then the name table (u32 offsets) and the names
+# (speakers, keywords). Commands 01xx/02xx hold a position in their line at +6 (waits, the line's end), counted in
+# characters (a double-byte character is one, CR LF is one). In Japan, Igita in Kamiyama's van linked the game to
+# the mobile game 《如龙手机版》; the US script gives the downloaded items and hostess outfits instead, so the patch's
+# file (made from the JP script) blocked them. These files keep the US script with our lines.
+MSG_US = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "translation", "cn",
+                                       "msg_us.txt"))
+_msg_us = None
+
+
+def msg_us():
+    """{archive entry (lower case): {line: text}} ("-" lines: an empty dict, the US file as it is)"""
+    global _msg_us
+    if _msg_us is None:
+        _msg_us = {}
+        for line in open(MSG_US, encoding="utf-8"):
+            if line.startswith("#") or not line.strip():
+                continue
+            f = line.rstrip("\n").split("\t")
+            d = _msg_us.setdefault(f[0].lower(), {})
+            if f[1] != "-":
+                d[f[1]] = f[2]
+    return _msg_us
+
+
+def _u32(b, o):
+    return struct.unpack_from(">I", b, o)[0]
+
+
+def msg_layout(b):
+    """-> (end of the tables, start of the strings, string pointer positions, name pointer positions)"""
+    names_at, n_names = _u32(b, 0x10), struct.unpack_from(">H", b, 0x0e)[0]
+    o, end = 0x14, len(b)
+    while o + 4 <= end:
+        v = _u32(b, o)
+        if o < v < end and b[v] in (1, 2, 3):          # the first command record ends the tables
+            end = v
+        o += 4
+    t0 = end
+    while t0 + 16 <= names_at and b[t0] in (1, 2, 3):
+        t0 += 16
+    names = [names_at + 4 * i for i in range(n_names)]
+    skip = set(range(names_at, names_at + 4 * n_names))
+    ptrs = [p for p in range(0x14, end, 4)
+            if t0 <= _u32(b, p) < len(b) and _u32(b, p) not in skip and (_u32(b, p) == t0 or b[_u32(b, p) - 1] == 0)]
+    return end, t0, ptrs, names
+
+
+def _cstr(b, o):
+    return b[o:b.index(b"\0", o)]
+
+
+def _chars(b):
+    """a line's length in the script's position unit: a double-byte character is one, CR LF is one"""
+    n, i = 0, 0
+    while i < len(b):
+        c = b[i]
+        i += 2 if (0x81 <= c <= 0x9F or 0xE0 <= c <= 0xFC or (c == 0x0D and b[i + 1:i + 2] == b"\n")) else 1
+        n += 1
+    return n
+
+
+def merge_msg_us(ub, full):
+    lines = msg_us()[full]
+    if not lines:
+        return ub
+    end, t0, ptrs, names = msg_layout(ub)
+    out = bytearray(ub[:t0])
+    at, done = {}, set()
+    for i, p in enumerate(ptrs):
+        old = _cstr(ub, _u32(ub, p))
+        text = lines.get(str(i))
+        if text is None:
+            if old:
+                raise SystemExit(f"{full}: line {i} ({old[:40]!r}) is not in msg_us.txt")
+            new = old
+        elif text == "=":
+            new = old
+        else:
+            segs = [cnfont.enc(x.replace("/", "\r\n")) for x in text.split("|")]
+            new = b"".join(segs)
+            # the line's waits move to our segment ends; its end commands to our length
+            ln, ncmd, _ = struct.unpack_from(">HBB", ub, p - 4)
+            cmd, olen = _u32(ub, p + 4), _chars(old)
+            recs = [cmd + 16 * k for k in range(ncmd) if ub[cmd + 16 * k] in (1, 2)]
+            mids = sorted({struct.unpack_from(">H", ub, r + 6)[0] for r in recs} - {0, olen})
+            if len(mids) != len(segs) - 1:
+                raise SystemExit(f"{full}: line {i} pauses {len(mids)} times in the US, ours has {len(segs) - 1}")
+            ends, n = {}, 0
+            for m, sg in zip(mids, segs):
+                n += _chars(sg)
+                ends[m] = n
+            ends[olen] = _chars(new)
+            for r in recs:
+                v = struct.unpack_from(">H", ub, r + 6)[0]
+                if v in ends:
+                    struct.pack_into(">H", out, r + 6, ends[v])
+            if ln == len(old):
+                struct.pack_into(">H", out, p - 4, len(new))
+        done.add(str(i))
+        key = (_u32(ub, p), new)                        # pointers that shared a string keep sharing it
+        if key not in at:
+            at[key] = len(out)
+            out += new + b"\0"
+        struct.pack_into(">I", out, p, at[key])
+    while len(out) % 4:
+        out += b"\0"
+    names_at = len(out)
+    struct.pack_into(">I", out, 0x10, names_at)
+    out += b"\0" * (4 * len(names))
+    for k, q in enumerate(names):
+        old = _cstr(ub, _u32(ub, q))
+        text = lines.get(f"name{k}", "=")
+        new = old if text == "=" else cnfont.enc(text)
+        struct.pack_into(">I", out, names_at + 4 * k, len(out))
+        out += new + b"\0"
+        done.add(f"name{k}")
+    extra = set(lines) - done
+    if extra:
+        raise SystemExit(f"{full}: msg_us.txt lines the file lacks: {sorted(extra)}")
+    return bytes(out)
 
 
 # ---- cutscene subtitles (auth.bin) ------------------------------------------------------------------

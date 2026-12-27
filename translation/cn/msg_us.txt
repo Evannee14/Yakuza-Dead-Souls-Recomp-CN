@@ -1,0 +1,44 @@
+# Dialogue scripts (wdr.par/msg) where the US release changed the logic, not only the text: cn_merge.py keeps the
+# US script (every command) and puts our Chinese into it, in place of the patch's file (made from the JP script).
+# (2026-12-26) In Japan, Igita in Kamiyama's van linked the game to the mobile game 《如龙手机版》 (Ryu ga Gotoku
+# Mobile, a collaboration that ended in 2013). The US script gives the downloadable items and the hostess outfits
+# instead (Goodies / Change Hostess Outfit). The JP dialogue blocked them, so these files follow the US.
+#
+# <archive entry><TAB><line><TAB><Chinese>
+#   line: the script's string number (tools msgtext order: its pointers in file order), or name0, name1 ... for
+#         the name table (speakers, keywords). "-" in the line column: the US file as it is (no strings).
+#   Chinese: "|" where the US line pauses (one per US pause, in order: the script's waits move to these points),
+#            "/" a line break. "=" keeps the US string (keywords).
+# A string the US file has and this table lacks stops the merge.
+data/wdr_par/wdr.par/msg/uid00ee08cf.msg	-
+data/wdr_par/wdr.par/msg/uid00ee08d1.msg	-
+data/wdr_par/wdr.par/msg/uid00ee08d2.msg	-
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	name0	异仪田
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	name1	=
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	1	哟，|你好啊！|我是神山的哥们儿，异仪田。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	2	大哥，|有空吗？|是这样的，|我跟女朋友吵架了，/|被她赶出家门了。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	3	所以呢，|我就来投靠我的好兄弟神山了。|可他说/要我赶紧滚出去。|冷血吧，|你说是不是？|/简直是要把我扫地出门啊！
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	4	嘿，|我有个主意！|你能帮我在神山面前/说说好话吗？|我会给你弄点好东西的。|你懂的，|/那种“好东西”。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	6	哟，|你好啊！|来这儿干吗呀？
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	8	哟，|我从神山的仓库里“搜罗”了些东西，/都给你吧。|嘿嘿，|全是超棒的好货哦。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	9	哟，|用你下载的那些好东西，/就能把夜店小姐打扮得美美的。|嘿嘿嘿，|/你懂我的意思吧。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	10	哟，|办完了吗？
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	13	哟，|什么都不要吗？|好吧，|/等你想要了再来吧。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	14	哟，|我这儿没什么能给你的了。|抱歉啊大哥。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	15	哟，|好好用吧，兄弟。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	19	哟，|你都让她穿成什么样了|…|…|？|没什么没什么，|/我啥也没说。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	20	哟，|抱歉，|你还没跟哪位夜店小姐/混熟呢。
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	21	哟，|谢谢惠顾，|欢迎再来。|别忘了存档！！
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	22	奖励
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	23	更换陪酒女郎服装
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	24	结束
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	25	奖励
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	26	更换陪酒女郎服装
+data/wdr_par/wdr.par/msg/uid00ee08d0.msg	27	结束
+# after a hostess substory: the JP text said her skills, weapons and outfits come through the mobile game
+data/wdr_par/wdr.par/msg/uid012609d5.msg	name0	与公关小姐合作游玩
+data/wdr_par/wdr.par/msg/uid012609d5.msg	0	已成功攻略夜店小姐。|/之后收到夜店小姐的邮件，|/即可邀请她作为搭档协同作战。|//去神山的货车找异仪田聊聊吧，/他也许有能帮夜店小姐对抗僵尸的东西。
+data/wdr_par/wdr.par/msg/uid012609d5.msg	4	获得了　１００００　经验值。
+data/wdr_par/wdr.par/msg/uid01260a14.msg	name0	与公关小姐合作游玩
+data/wdr_par/wdr.par/msg/uid01260a14.msg	0	已成功攻略夜店小姐。|/之后收到夜店小姐的邮件，|/即可邀请她作为搭档协同作战。|//去神山的货车找异仪田聊聊吧，/他也许有能帮夜店小姐对抗僵尸的东西。
+data/wdr_par/wdr.par/msg/uid01260a14.msg	4	获得了　１００００　经验值。
