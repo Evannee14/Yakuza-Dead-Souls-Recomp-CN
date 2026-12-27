@@ -45,8 +45,11 @@ import cnfont  # noqa: E402
 ART = cn_art.read_table(cn_art.TABLE)
 
 # archive entries taken whole from the patch: the Japanese title screen (its layers and its own layout, which
-# draws them; the US title is one picture of the English logo)
-TAKE_CN = {"data/2d/cse.par/pjz_title.par", "data/2d/cse.par/pjz_title.csb"}
+# draws them; the US title is one picture of the English logo); the action prompt's layout (2026-12-26): the US
+# words are pictograms in the texture's left half (x -66), the patch's are two characters centred in it, which the
+# JP layout places 27 px further left (x -93, its only change); with the US layout the second character sat under
+# the button icon
+TAKE_CN = {"data/2d/cse.par/pjz_title.par", "data/2d/cse.par/pjz_title.csb", "data/2d/cse.par/pjz_action_btn.csb"}
 
 
 def take_whole(full):
