@@ -63,6 +63,18 @@ boot screens show the Japanese logo. Your game files are not changed.*
 
 *The programs are not code-signed: if SmartScreen warns, choose More info → Run anyway.*
 
+## DLC（可选）· DLC (optional)
+
+美版的两个 DLC（追加服装、任务、道具等，可选一个或多个）可在“安装”页最下方的“DLC（可选）”安装：选择你自己的
+DLC 安装包（`UP0177-BLUS30826_00-YAKUZADEADSOULS1.pkg` / `2.pkg`），点“安装 DLC”。不需要许可证文件（.rap）。
+DLC 道具和夜店小姐的服装在神山的货车里找异仪田领取。日版里这些内容一部分要与已停止服务的手机游戏《如龙手机版》联动才能获得，
+美版则作为 DLC 提供。
+
+*The two US DLC packs (costumes, missions, items) install from **Install → DLC (optional)**: pick your own DLC
+packages (`UP0177-BLUS30826_00-YAKUZADEADSOULS1.pkg` / `2.pkg`) and press **Install DLC**. No licence file (.rap)
+is needed. Igita in Kamiyama's truck hands out the items and the hostess outfits. In Japan part of this content came
+through a tie-in with the mobile game Ryu ga Gotoku Mobile, which has closed; the US release sold it as DLC.*
+
 ## 语言 · Language
 
 本版只提供中文：生成中文文件后才能开始游戏。英文请使用 [上游的原版](https://github.com/IvanBarbosaFilho/Yakuza-Dead-Souls-Recomp)
