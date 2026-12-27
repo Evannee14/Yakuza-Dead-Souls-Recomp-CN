@@ -115,6 +115,11 @@ BLUS30826 saves; RPCS3 saves can be copied in).*
 - 部分小游戏、教学目标、邮件等中文内容尚未在游戏中全部验证，如发现英文、乱码或错位，欢迎反馈。<br>
   *Some Chinese text (minigames, tutorial goals, mail) has not all been seen in play yet: please report any
   English, garbled or misplaced text.*
+- **柏青哥（弹珠机）会卡死**：在柏青哥店选择“玩一会儿”后游戏会卡住，英文原版同样如此（上游移植的问题，已报告）。请不要选择游玩；
+  如已卡住，关闭游戏并读取最近的存档。柏青哥店的支线任务本身可以正常完成。<br>
+  *Pachinko freezes: choosing to play at the pachinko parlour freezes the game, in upstream's English build too
+  (an upstream issue, reported). Don't choose to play; if it froze, close the game and load your last save. The
+  parlour substory itself can be finished normally.*
 - 卡拉OK 歌词：卡拉OK 小游戏的歌词与歌曲标题画面使用日版原版（日文；美版为罗马音和英文）。卡拉OK 过场动画中的歌词字幕为中文，
   采用后续作品官方中文版的歌词与歌名（个别字因字库缺字略作替换）；“指尖的去向”暂为我们的译名。<br>
   *Karaoke lyrics: the karaoke minigame shows the Japanese release's lyrics and song title cards (Japanese; the US
