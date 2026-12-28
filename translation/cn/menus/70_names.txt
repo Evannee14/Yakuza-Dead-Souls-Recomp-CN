@@ -47,7 +47,7 @@
 01124140	Shooting Star
 01124168	summer memories
 01124190	MachineGun Kiss
-011241c0	Rain Drops
+011241c0	rain drops
 011241d0	Get to the Top
 0112428c	五音不全
 0112429c	未挑战
