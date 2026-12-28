@@ -480,6 +480,9 @@ def load_lyrics(path):
         if len(b) > 0xFF:
             bad.append(f"row {r}: {len(b)} bytes (255 at most)")
             continue
+        unchecked = "".join(sorted({ch for ch in t if not cnfont.known(ch)}))
+        if unchecked:      # the slot is only the recognizer's guess: check it with charsheet.py, then checked.tsv
+            print(f"--lyrics row {r}: not yet checked by eye: {unchecked}")
         ex[(f[1].strip().lower(), int(f[3]))] = b
     if bad:
         raise SystemExit("--lyrics " + path + ":\n  " + "\n  ".join(bad))

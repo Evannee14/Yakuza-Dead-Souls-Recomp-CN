@@ -51,6 +51,13 @@ def _load():
             b = bytes.fromhex(code)
             if ch not in CHECKED:      # a character drawn in two cells: the first checked code encodes it
                 _map[ch] = (b, 1.0, "checked")
+            old = _code.get(b)
+            if name == "fixes.tsv" and old and old != ch:
+                # a slot flagged unchanged that was redrawn (9ad4 is 节, not the JIS 墻): its old reading draws
+                # nothing anywhere, so it must not encode
+                KEPT.discard(b)
+                if old in _map and _map[old][0] == b and old not in CHECKED:
+                    del _map[old]
             _code[b] = ch
             CHECKED.add(ch)
 
