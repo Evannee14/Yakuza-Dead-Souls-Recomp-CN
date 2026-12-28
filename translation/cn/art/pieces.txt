@@ -137,6 +137,44 @@ clear  281 442 404 501
 image  k_replay  283 443 402 499
 clear  410 451 502 499
 image  k_back  411 452 501 498
+# karaoke song select: the patch's sheet is in the JP layout and the US layout file read it at US positions
+# (cut-off labels, Japanese lyric previews half shown, wrong-coloured squares): its Chinese pieces into the US sheet
+file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_select.dds
+piece  0 7 266 42  7 6 226 41                 # Select a song.
+piece  340 8 444 40  340 8 444 40 copy        # BACK
+piece  278 243 387 267  144 245 437 272       # Transmission complete.
+piece  5 343 58 360  8 344 155 364            # Highest Score
+piece  72 343 88 360  165 345 196 363         # Pts
+piece  119 343 152 360  201 346 241 363       # Title
+piece  269 343 322 360  251 345 384 363       # Highest Score (second)
+piece  180 343 251 360  306 473 391 490       # First Line
+piece  358 343 393 360  306 492 387 509       # Previous
+piece  237 420 330 443  188 417 422 442       # Simple Interjections
+piece  237 452 330 475  193 447 415 470       # Lively Interjections
+piece  216 484 311 507  201 480 296 502       # Belt Out
+# karaoke help lines, difficulty, song lyric previews (left column top to bottom, then right), list titles
+file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_text.dds
+piece  0 2 428 38  5 5 818 39
+piece  0 43 381 77  4 45 357 79
+piece  0 83 447 117  4 85 467 119
+piece  0 123 513 157  6 125 462 159
+piece  0 163 295 197  6 165 229 196
+piece  0 203 362 237  6 205 623 239
+piece  641 245 821 279  737 66 999 100        # Select a difficulty.
+piece  6 243 276 270  7 261 331 286
+piece  5 275 200 302  6 293 332 318
+piece  7 307 303 334  8 325 330 350
+piece  5 339 303 366  7 357 308 381
+piece  8 371 289 397  8 389 308 414
+piece  8 403 300 429  9 421 331 445
+piece  328 243 580 270  348 261 620 287
+piece  326 275 612 302  349 293 656 319
+piece  325 307 519 334  347 325 628 351
+piece  325 339 623 366  347 357 644 382
+piece  325 371 571 398  347 389 617 415
+piece  2 434 70 472  10 462 132 498           # Replay
+piece  74 434 249 472  173 462 498 498        # Request Rankings
+piece  402 434 508 472  532 462 694 498       # Rankings
 # karaoke results
 file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_kekka.dds
 clear  6 5 760 57
@@ -152,11 +190,11 @@ over   k_title  790 13 854 43                     # Title (on the cyan tab)
 erase  827 70 855 97  light 150 1
 over   k_new  827 70 855 96
 erase  792 110 1012 137  light 190 1 h
-over   k_menu  840 108 990 138
+over   k_menu  860 110 970 132
 erase  792 150 892 177  light 190 1 h
-over   k_ok  812 148 876 178
+over   k_ok  838 150 886 172                       # smaller: beside the game's own 返回 (user)
 erase  912 150 1012 177  light 190 1 h
-over   k_next  924 148 1004 178
+over   k_next  948 150 1008 172                     # right of the button's cross icon
 erase  115 376 170 412  light 125 2
 over   k_fin_辛  122 380 162 410                    # ★ Fin ★ → ★辛苦了★
 erase  208 376 263 412  light 125 2

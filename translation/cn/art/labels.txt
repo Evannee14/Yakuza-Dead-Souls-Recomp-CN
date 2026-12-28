@@ -258,21 +258,21 @@ font msyhbd.ttc
 fill #e8d800
 
 name k_menu
-size 150 30
+size 110 22
 text 返回菜单
-font msyhbd.ttc
+font msyh.ttc
 fill #ffffff
 
 name k_ok
-size 64 30
+size 48 22
 text 确定
-font msyhbd.ttc
+font msyh.ttc
 fill #ffffff
 
 name k_next
-size 80 30
+size 60 22
 text 下一首
-font msyhbd.ttc
+font msyh.ttc
 fill #ffffff
 
 name k_fin_辛
