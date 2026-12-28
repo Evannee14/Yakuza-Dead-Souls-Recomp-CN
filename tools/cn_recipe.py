@@ -94,7 +94,7 @@ def art_ops(full, labels):
             out.append(["clear", *a])
         elif kind in ("image", "over"):
             if a not in labels:
-                labels[a] = open(os.path.join(cn_art.LABELS, a + ".png"), "rb").read().hex()
+                labels[a] = open(cn_art.label_path(a), "rb").read().hex()
             out.append([kind, a, *b])
         elif kind == "erase":
             t, g, way = how
@@ -260,7 +260,10 @@ def main():
     ap.add_argument("--eboot", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--karaoke", help="the folder cn_merge.py --karaoke read (the minigame's lyric pictures)")
     a = ap.parse_args()
+    if a.karaoke:
+        print(f"karaoke: {cn_art.add_karaoke(ART, a.karaoke)} lyric pictures from {a.karaoke}")
     global LOAD
     LOAD = M.art_loader(a.us, a.cn)
     r, st = make(a)

@@ -52,6 +52,30 @@ import argparse, fnmatch, math, os, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = os.path.join(HERE, "..", "translation", "cn", "art", "pieces.txt")
 LABELS = os.path.join(HERE, "..", "translation", "cn", "art", "labels")
+EXTRA_LABELS = {}   # label name -> PNG path outside git (add_karaoke: the karaoke minigame's lyric pictures)
+
+
+def label_path(name):
+    return EXTRA_LABELS.get(name) or os.path.join(LABELS, name + ".png")
+
+
+KARAOKE = "data/minigame/karaoke.par/"
+
+
+def add_karaoke(sections, folder):
+    """--karaoke <folder>: the karaoke minigame's lyric pictures in Chinese, one <picture>.png (512x64, drawn by
+    _scratch/karaoke/minigame_art.py from the player's sheet of official lyrics) per lyric entry of karaoke.par
+    (2d_*_ok_<song>NN.dds). Kept outside git like the cutscene lyrics; each becomes an art section that replaces
+    the US picture. Returns the number of pictures."""
+    n = 0
+    for f in sorted(os.listdir(folder)):
+        if not f.lower().endswith(".png") or "_ok_" not in f.lower():
+            continue
+        name = f[:-4].lower()
+        EXTRA_LABELS[name] = os.path.join(folder, f)
+        sections.append((KARAOKE + "*" + name + ".dds", [("image", name, (0, 0, 512, 64), None)]))
+        n += 1
+    return n
 
 
 # ---- DDS / DXT ------------------------------------------------------------------------------------
@@ -320,7 +344,7 @@ def erase(us, r, mode, t, grow=1, way="hv"):
 
 
 def image(us, name, d, keep=False):
-    w, h, rows = read_png(os.path.join(LABELS, name + ".png"))
+    w, h, rows = read_png(label_path(name))
     if not keep:
         clear(us, d)
     x0 = d[0] + (d[2] - d[0] - w) // 2

@@ -208,7 +208,7 @@ def merge_par(us, jp, cn, where, stats):
             stats["us-only entry"] += 1
             continue
         jj, jc = pj[path], pc[path]
-        if take_whole(full):
+        if take_whole(full) and not art:      # (--karaoke: Chinese lyric pictures are drawn instead)
             fl, size, _, _ = cn.entries[jc]
             us.set_body(ju, cn.bodies[jc], fl, size)
             stats["taken from CN (Japanese title screen, karaoke lyrics)"] += 1
@@ -1182,7 +1182,11 @@ def main():
     ap.add_argument("--eboot", help="the US EBOOT.elf: table cells the program matches (table_keys.tsv) take the "
                     "text our menu patch gives its strings")
     ap.add_argument("--lyrics", help="karaoke cutscene lyrics sheet (load_lyrics; kept outside git)")
+    ap.add_argument("--karaoke", help="folder of the karaoke minigame's Chinese lyric pictures (cn_art.add_karaoke; "
+                    "kept outside git)")
     a = ap.parse_args()
+    if a.karaoke:
+        print(f"karaoke: {cn_art.add_karaoke(ART, a.karaoke)} lyric pictures from {a.karaoke}")
     if a.lyrics:
         print(f"lyrics: {load_lyrics(a.lyrics)} rows from {a.lyrics}")
     if a.eboot:
