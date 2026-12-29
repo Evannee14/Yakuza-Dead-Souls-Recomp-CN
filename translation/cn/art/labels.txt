@@ -659,17 +659,95 @@ stroke 2 #000000
 spacing 4
 
 # ---- karaoke song title cards (karaoke.par artwork_back_*.dds): the official Chinese titles (Yakuza 3 CN card
-# for 指尖的去向), white with the card's own outline colour, over the patch's card; credits stay as the JP cards
-# (the official CN cards keep them so)
+# for 指尖的去向) and the credits in simplified Chinese (user, 2026-12-28), white with the card's own outline colour
+
+name kcr_get_to_the_top_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #6c540c
+px 70
+spacing 9
+align left
+
+name kcr_get_to_the_top_2
+size 574 85
+text 作曲：庄司英德
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #6c540c
+px 70
+spacing 9
+align left
 
 name kc_junrenka
-size 208 188
-text 纯
+size 989 188
+text 神室纯恋歌
 font NotoSansSC-VF.ttf
 weight 700
 fill #ffffff
 stroke 6 #9c0c84
 px 155
+spacing 46
+align left
+
+name kcr_kamurojunrenka_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #9c0c84
+px 70
+spacing 9
+align left
+
+name kcr_kamurojunrenka_2
+size 574 85
+text 作曲：福田有理
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #9c0c84
+px 70
+spacing 9
+align left
+
+name kcr_kamurosetsugekka_1
+size 574 84
+text 作词：庄司英德
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #b4249c
+px 70
+spacing 9
+align left
+
+name kcr_kamurosetsugekka_2
+size 574 85
+text 作曲：庄司英德
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #b4249c
+px 70
+spacing 9
+align left
+
+name kc_setsugekka
+size 1010 188
+text 神室雪月花
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 6 #b4249c
+px 155
+spacing 14
+align left
 
 name kc_kitto
 size 1705 170
@@ -679,6 +757,50 @@ weight 700
 fill #ffffff
 stroke 6 #cc246c
 px 135
+align left
+
+name kcr_kitto_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #cc246c
+px 70
+spacing 9
+align left
+
+name kcr_kitto_2
+size 574 85
+text 作曲：坂本英城
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #cc246c
+px 70
+spacing 9
+align left
+
+name kcr_machinegun_kiss_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #cc3c0c
+px 70
+spacing 9
+align left
+
+name kcr_machinegun_kiss_2
+size 574 85
+text 作曲：福田有理
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #cc3c0c
+px 70
+spacing 9
 align left
 
 name kc_otome
@@ -691,6 +813,50 @@ stroke 6 #9c0c54
 px 155
 align left
 
+name kcr_otome_my_life_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #9c0c54
+px 70
+spacing 9
+align left
+
+name kcr_otome_my_life_2
+size 574 85
+text 作曲：庄司英德
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #9c0c54
+px 70
+spacing 9
+align left
+
+name kcr_rain_drops_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #e424b4
+px 70
+spacing 9
+align left
+
+name kcr_rain_drops_2
+size 574 85
+text 作曲：福田有理
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #e424b4
+px 70
+spacing 9
+align left
+
 name kc_sataday
 size 1724 165
 text Saturday Night☆Lover
@@ -701,6 +867,72 @@ stroke 6 #b40c3c
 px 130
 align left
 
+name kcr_sataday_night_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #b40c3c
+px 70
+spacing 9
+align left
+
+name kcr_sataday_night_2
+size 574 85
+text 作曲：坂本英城
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #b40c3c
+px 70
+spacing 9
+align left
+
+name kcr_shooting_star_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #cc246c
+px 70
+spacing 9
+align left
+
+name kcr_shooting_star_2
+size 574 85
+text 作曲：坂本英城
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #cc246c
+px 70
+spacing 9
+align left
+
+name kcr_summer_memories_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #e424b4
+px 70
+spacing 9
+align left
+
+name kcr_summer_memories_2
+size 574 85
+text 作曲：坂本英城
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #e424b4
+px 70
+spacing 9
+align left
+
 name kc_yubino
 size 1099 204
 text 指尖的去向
@@ -709,4 +941,26 @@ weight 700
 fill #ffffff
 stroke 6 #2454b4
 px 165
+align left
+
+name kcr_yubinoyukue_1
+size 574 84
+text 作词：堀井亮佑
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #246cb4
+px 70
+spacing 9
+align left
+
+name kcr_yubinoyukue_2
+size 574 85
+text 作曲：坂本英城
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 4 #246cb4
+px 70
+spacing 9
 align left
