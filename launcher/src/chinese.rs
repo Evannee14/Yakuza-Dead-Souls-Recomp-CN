@@ -820,6 +820,35 @@ fn column(us: &mut Dds, orig: &mut Dds, d: [i64; 4], sx: i64, sy: i64, order: Op
     }
 }
 
+/// fill rectangle d with one row of the untouched picture, from (sx, sy) rightwards: a bar's flat middle without
+/// the word on it
+fn row(us: &mut Dds, orig: &mut Dds, d: [i64; 4], sx: i64, sy: i64, order: Option<&str>) {
+    for x in d[0]..d[2] {
+        let p = channels(orig.get(sx + x - d[0], sy), order);
+        for y in d[1]..d[3] {
+            us.put(x, y, p);
+        }
+    }
+}
+
+/// the patch's lettering in rectangle r (characters and shadow) moved by (dx, dy) onto what is there: the patch's
+/// picture minus its own background (the average of r's first and last rows, clean ones above and below the word)
+fn letters(us: &mut Dds, cn: &mut Dds, r: [i64; 4], dx: i64, dy: i64) {
+    let [x0, y0, x1, y1] = r;
+    for x in x0..x1 {
+        let (t, b) = (cn.get(x, y0), cn.get(x, y1 - 1));
+        let bg = [0, 1, 2].map(|c| (t[c] + b[c]) / 2);
+        for y in y0..y1 {
+            let (tx, ty) = (x + dx, y + dy);
+            if tx < 0 || tx >= us.w || ty < 0 || ty >= us.h {
+                continue;
+            }
+            let (p, q) = (cn.get(x, y), us.get(tx, ty));
+            us.put(tx, ty, [(q[0] + p[0] - bg[0]).clamp(0, 255), (q[1] + p[1] - bg[1]).clamp(0, 255), (q[2] + p[2] - bg[2]).clamp(0, 255), q[3]]);
+        }
+    }
+}
+
 /// boolean grid m (h rows of w) grown by r in every direction (a square)
 fn dilate(m: &[Vec<bool>], w: usize, h: usize, r: usize) -> Vec<Vec<bool>> {
     let mut out = vec![vec![false; w]; h];
@@ -980,6 +1009,11 @@ fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String,
                 unletter(&mut us, &mut orig, rect(o, 1)?, col);
             }
             "column" => column(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, o.get(7).and_then(|v| v.as_str())),
+            "row" => row(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, o.get(7).and_then(|v| v.as_str())),
+            "letters" => {
+                let c = cn.as_mut().ok_or("`letters` needs the CN texture")?;
+                letters(&mut us, c, rect(o, 1)?, int(&o[5])?, int(&o[6])?);
+            }
             k @ ("mono" | "grey") => {
                 let name = o[1].as_str().unwrap_or("");
                 let src = srcs.get_mut(name).ok_or_else(|| format!("art source {name} not loaded"))?;

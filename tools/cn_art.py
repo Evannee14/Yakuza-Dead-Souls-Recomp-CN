@@ -403,6 +403,31 @@ def column(us, orig, d, sx, sy, order=None):
             us.put(x, y, list(p))
 
 
+def row(us, orig, d, sx, sy, order=None):
+    """Fill rectangle d with one row of the untouched picture, from (sx, sy) rightwards: a bar's flat middle
+    (its shading runs left to right) without the word on it."""
+    for x in range(d[0], d[2]):
+        p = channels(orig.get(sx + x - d[0], sy), order)
+        for y in range(d[1], d[3]):
+            us.put(x, y, list(p))
+
+
+def letters(us, cn, r, dx, dy):
+    """The patch's lettering in rectangle r (its characters and their shadow) moved by (dx, dy) onto what is there:
+    the patch's picture minus its own background, added. r's first and last rows must be clean (above and below
+    the word): their average is the background, so the shading under the word is ours (a US bar's)."""
+    x0, y0, x1, y1 = r
+    for x in range(x0, x1):
+        t, b = cn.get(x, y0), cn.get(x, y1 - 1)
+        bg = [(t[c] + b[c]) // 2 for c in range(3)]
+        for y in range(y0, y1):
+            tx, ty = x + dx, y + dy
+            if not (0 <= tx < us.w and 0 <= ty < us.h):
+                continue
+            p, q = cn.get(x, y), us.get(tx, ty)
+            us.put(tx, ty, [min(255, max(0, q[c] + p[c] - bg[c])) for c in range(3)] + [q[3]])
+
+
 def dilate(m, w, h, r):
     """boolean grid m (rows of w) grown by r in every direction (a square)"""
     out = []
@@ -528,8 +553,10 @@ def read_table(path):
             cur[1].append(("base", None, None, None))
         elif w[0] == "unletter" and cur and len(w) == 6 and len(w[5]) == 6:
             cur[1].append(("unletter", tuple(map(int, w[1:5])), tuple(int(w[5][k:k + 2], 16) for k in (0, 2, 4)), None))
-        elif w[0] == "column" and cur and len(w) in (7, 8):
-            cur[1].append(("column", tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), order(w, 7, path, n)))
+        elif w[0] in ("column", "row") and cur and len(w) in (7, 8):
+            cur[1].append((w[0], tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), order(w, 7, path, n)))
+        elif w[0] == "letters" and cur and len(w) == 7:
+            cur[1].append(("letters", tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), None))
         elif w[0] in ("mono", "grey") and cur and len(w) == 11:
             cur[1].append((w[0], w[1], tuple(map(int, w[2:6])), tuple(map(int, w[6:11]))))
         elif w[0] == "piece" and cur and len(w) in (9, 10):
@@ -577,6 +604,12 @@ def build(rel, us_b, cn_b, table=TABLE, load=None):
             patch(us, orig, a, b[0], b[1], b[2], how)
         elif kind == "column":
             column(us, orig, a, b[0], b[1], how)
+        elif kind == "row":
+            row(us, orig, a, b[0], b[1], how)
+        elif kind == "letters":
+            if cn is None:
+                raise ValueError(f"{rel}: `letters` needs the CN picture")
+            letters(us, cn, a, b[0], b[1])
         elif kind == "base":
             # start from the patch's picture as it is (its photo stays bit for bit; only what is drawn on it changes)
             if cn is None or len(cn.data) != len(us.data) or cn.fmt != us.fmt:

@@ -475,9 +475,18 @@ over   kcr_yubinoyukue_2  1322 779 1896 864
 # but the US screen draws the action words right after its short names (R2, L1, △, SELECT), so they overlapped
 # (user, 2026-12-28). The US picture stays; only its three English names take the patch's Chinese.
 file: data/2d/picture.par/2d_cf_sousa_option.dds
-piece  505 250 723 298   537 250 755 298        # 方向键    directional buttons, 32 px right: ends where the US words do (user)
-column 505 250 537 298   480 250                # the US row's light start before it
-piece  505 298 723 348   537 298 755 348        # 左摇杆    left stick, 32 px right (user)
-column 505 298 537 348   480 298                # the US row's light start before it
-piece  1320 348 1485 398 1295 348 1460 398       # 右摇杆    right stick, 25 px left: starts where the US word does (user)
-column 1460 348 1485 398  1484 348                # the US row's light end after it
+# the three stick/d-pad names: the bar shaded like the US SELECT/START bars (smooth, sized to a short word; user,
+# 2026-12-29), its middle rows from a clean row (405) of that bar, then 美希命's characters lifted onto it, moved to
+# end where the US words end (方向键/左摇杆, +32) or start where "right stick" starts (右摇杆, -25)
+patch   470 251  770 254   0 150 0              # 方向键 bar: top edge from the SELECT bar
+row     470 254  755 294   470 405              #   middle
+patch   470 294  770 301   0 150 0              #   bottom edge and shadow
+letters 600 258  723 291   32 0                 #   美希命's 方向键
+patch   470 301  770 304   0 100 0              # 左摇杆 bar
+row     470 304  755 344   470 405
+patch   470 344  770 351   0 100 0
+letters 600 306  723 342   32 0                 #   美希命's 左摇杆
+patch  1292 351 1700 354   0 50 0               # 右摇杆 bar, from the START bar
+row    1292 354 1700 394   1292 405
+patch  1292 394 1700 401   0 50 0
+letters 1318 357 1480 391  -25 0                #   美希命's 右摇杆
