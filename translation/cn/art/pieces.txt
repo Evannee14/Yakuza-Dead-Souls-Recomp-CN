@@ -129,8 +129,10 @@ clear  160 298 252 351
 image  k_top  162 299 250 350
 clear  3 372 207 431
 image  k_scores  5 373 205 429
-clear  229 375 345 431
-image  k_rules  231 377 343 429
+# 规则: the layout cuts "Rules" at 225 372 351 436, but the screen shows that word high in its button (user,
+# 2026-12-28: 规则 above centre): drawn at the bottom of the rectangle
+clear  225 372 351 436
+image  k_rules  231 384 343 436
 clear  5 442 274 505
 image  k_requests  7 443 272 503
 clear  281 442 404 501
@@ -295,7 +297,7 @@ column 536 8 591 34  534 8                     # Hold pill: its plain column 534
 over   kp_hold  537 9 589 33
 patch  527 39 601 74  0 -36 1 brg               # Rapid pill = the Hold pill (same shape, 36 px higher) turned pink
 column 536 44 591 70  534 8 brg                 # ... with Hold's plain column over the word
-over   kp_rapid  537 45 589 69                  # pill rows 42-72, centred like 长按 (rows 6-36, box 9-33)
+over   kp_rapid  537 46 589 70                  # pill rows 42-72; 1 px lower than 长按's box (user: still a bit high)
 clear  213 485 287 508
 image  kp_original  215 487 285 506
 clear  829 468 901 510

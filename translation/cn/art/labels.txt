@@ -194,6 +194,7 @@ weight 800
 fill #ffffff
 stroke 3 #000000
 px 36
+offset 0 2
 
 name k_requests
 size 265 60
@@ -230,6 +231,8 @@ font NotoSansSC-VF.ttf
 weight 600
 fill #ffffff
 px 17
+# the game draws this box narrower than the others (28 px a character on screen against 35-39): widened to match
+scale_x 1.33
 
 name k_sel_title
 size 40 17
