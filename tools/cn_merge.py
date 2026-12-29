@@ -270,6 +270,15 @@ def merge_par(us, jp, cn, where, stats):
                 changed = True
             stats["dialogue kept from the US (our Chinese, msg_us.txt)"] += 1
             continue
+        if "/pac/pac_" in full.lower():
+            # a place's people and scenes (wdr.par/pac): the patch's file, with the US model numbers (pac_ids)
+            cb = cn.plain(jc)
+            data, n = pac_ids(ub, jb, cb)
+            if n:
+                us.set_body(ju, data, 0, 0)
+                stats["pac: US model numbers"] += n
+                changed = True
+                continue
         fl, size, _, _ = cn.entries[jc]
         us.set_body(ju, cn.bodies[jc], fl, size)
         stats["taken from CN"] += 1
@@ -280,6 +289,36 @@ def merge_par(us, jp, cn, where, stats):
             if stats["CN entry the US lacks (left out)"] <= 20:
                 print(f"  note: {where}/{path}: the US archive has no such entry, left out", file=sys.stderr)
     return changed
+
+
+# ---- a place's people and scenes (wdr.par/pac/pac_*.bin) -------------------------------------------------
+# u16 section count at 0; from 8, 16-byte records: u32 id, u32 start, u32 end, u16 size, u16 trailer size. After each
+# section (at `end`) a trailer (0x4c bytes) holds, among others, character model numbers: indices into the model
+# list (dispose_string.bin). The US dropped entry 1310 of that list, so it lowered every number above 1310 by one
+# (and pointed 1310 itself at 1190); the patch's files (JP-made) kept the JP numbers, and the US game loaded the
+# next model in the list (in the karaoke room Akiyama sang as Ryuji). 15 files, 247 numbers.
+
+def pac_ids(ub, jb, cb):
+    """the patch's pac file with every trailer word the US changed (and the patch did not) set to the US value
+    -> (bytes, words changed)"""
+    def recs(b):
+        n = struct.unpack_from(">H", b, 0)[0]
+        return {r[0]: r for r in (struct.unpack_from(">IIII", b, 8 + 16 * i) for i in range(n))}
+    ru, rj, rc = recs(ub), recs(jb), recs(cb)
+    out, n = bytearray(cb), 0
+    for sid, r in rj.items():
+        if sid not in ru or sid not in rc:
+            continue
+        fl = r[3] & 0xFFFF
+        if ru[sid][3] & 0xFFFF != fl or rc[sid][3] & 0xFFFF != fl:
+            continue
+        ej, eu, ec = r[2], ru[sid][2], rc[sid][2]
+        for o in range(0, fl - 3, 4):
+            x, y, z = jb[ej + o:ej + o + 4], ub[eu + o:eu + o + 4], cb[ec + o:ec + o + 4]
+            if x != y and z == x and len(y) == 4:
+                out[ec + o:ec + o + 4] = y
+                n += 1
+    return bytes(out), n
 
 
 # ---- dialogue scripts the US changed (msg_us.txt) ---------------------------------------------------
