@@ -831,20 +831,49 @@ fn row(us: &mut Dds, orig: &mut Dds, d: [i64; 4], sx: i64, sy: i64, order: Optio
     }
 }
 
-/// the patch's lettering in rectangle r (characters and shadow) moved by (dx, dy) onto what is there: the patch's
-/// picture minus its own background (the average of r's first and last rows, clean ones above and below the word)
-fn letters(us: &mut Dds, cn: &mut Dds, r: [i64; 4], dx: i64, dy: i64) {
+/// the patch's lettering in rectangle r moved by (dx, dy) onto what is there (r's first and last rows are clean:
+/// their average is the patch's background). Without `shadow`: the patch's picture minus that background, added.
+/// With `shadow` (%): each pixel is so much character as it is brighter than the background, drawn white over a
+/// soft shadow (the characters one pixel down-right, blurred over 5 x 5, darkening by up to `shadow` %)
+fn letters(us: &mut Dds, cn: &mut Dds, r: [i64; 4], dx: i64, dy: i64, shadow: Option<i64>) {
     let [x0, y0, x1, y1] = r;
+    let mut cover: HashMap<(i64, i64), i64> = HashMap::new();
     for x in x0..x1 {
         let (t, b) = (cn.get(x, y0), cn.get(x, y1 - 1));
         let bg = [0, 1, 2].map(|c| (t[c] + b[c]) / 2);
+        let den: i64 = (0..3).map(|c| 255 - bg[c]).sum();
         for y in y0..y1 {
             let (tx, ty) = (x + dx, y + dy);
             if tx < 0 || tx >= us.w || ty < 0 || ty >= us.h {
                 continue;
             }
-            let (p, q) = (cn.get(x, y), us.get(tx, ty));
-            us.put(tx, ty, [(q[0] + p[0] - bg[0]).clamp(0, 255), (q[1] + p[1] - bg[1]).clamp(0, 255), (q[2] + p[2] - bg[2]).clamp(0, 255), q[3]]);
+            let p = cn.get(x, y);
+            if shadow.is_none() {
+                let q = us.get(tx, ty);
+                us.put(tx, ty, [(q[0] + p[0] - bg[0]).clamp(0, 255), (q[1] + p[1] - bg[1]).clamp(0, 255), (q[2] + p[2] - bg[2]).clamp(0, 255), q[3]]);
+            } else {
+                let num: i64 = (0..3).map(|c| p[c] - bg[c]).sum();
+                cover.insert((tx, ty), if den > 0 { (num * 256).div_euclid(den).clamp(0, 256) } else { 0 });
+            }
+        }
+    }
+    let Some(shadow) = shadow else { return };
+    for ty in (y0 + dy - 1)..(y1 + dy + 4) {
+        for tx in (x0 + dx - 1)..(x1 + dx + 4) {
+            if tx < 0 || tx >= us.w || ty < 0 || ty >= us.h {
+                continue;
+            }
+            let mut sum = 0;
+            for i in -2..3 {
+                for j in -2..3 {
+                    sum += cover.get(&(tx - 1 + i, ty - 1 + j)).copied().unwrap_or(0);
+                }
+            }
+            let sm = sum / 25;
+            let d = (2 * sm).min(256) * shadow / 100;
+            let (a, q) = (cover.get(&(tx, ty)).copied().unwrap_or(0), us.get(tx, ty));
+            let f = |c: usize| (255 * a + (q[c] * (256 - d) / 256) * (256 - a)) / 256;
+            us.put(tx, ty, [f(0), f(1), f(2), q[3]]);
         }
     }
 }
@@ -1012,7 +1041,7 @@ fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String,
             "row" => row(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, o.get(7).and_then(|v| v.as_str())),
             "letters" => {
                 let c = cn.as_mut().ok_or("`letters` needs the CN texture")?;
-                letters(&mut us, c, rect(o, 1)?, int(&o[5])?, int(&o[6])?);
+                letters(&mut us, c, rect(o, 1)?, int(&o[5])?, int(&o[6])?, o.get(7).and_then(|v| v.as_i64()));
             }
             k @ ("mono" | "grey") => {
                 let name = o[1].as_str().unwrap_or("");

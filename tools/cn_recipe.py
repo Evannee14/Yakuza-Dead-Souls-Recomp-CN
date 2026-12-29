@@ -108,7 +108,7 @@ def art_ops(full, labels):
         elif kind == "unletter":
             out.append(["unletter", *a, "%02x%02x%02x" % b])
         elif kind == "letters":
-            out.append(["letters", *a, *b])
+            out.append(["letters", *a, *b] + ([how] if how is not None else []))
         elif kind in ("patch", "column", "row"):
             out.append([kind, *a, *b] + ([how] if how else []))
         elif kind in ("mono", "grey"):

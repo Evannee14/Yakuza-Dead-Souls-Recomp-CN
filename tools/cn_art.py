@@ -412,20 +412,39 @@ def row(us, orig, d, sx, sy, order=None):
             us.put(x, y, list(p))
 
 
-def letters(us, cn, r, dx, dy):
-    """The patch's lettering in rectangle r (its characters and their shadow) moved by (dx, dy) onto what is there:
-    the patch's picture minus its own background, added. r's first and last rows must be clean (above and below
-    the word): their average is the background, so the shading under the word is ours (a US bar's)."""
+def letters(us, cn, r, dx, dy, shadow=None):
+    """The patch's lettering in rectangle r moved by (dx, dy) onto what is there. r's first and last rows must be
+    clean (above and below the word): their average is the patch's background. Without `shadow`, the patch's
+    picture minus that background is added (its characters and their shadow). With `shadow` (a strength in %),
+    the US lettering's look: each pixel is so much character as it is brighter than the background (0..256 of
+    the way to white), drawn in white over a soft shadow, the characters moved one pixel down and right and
+    blurred over 5 x 5, darkening what is under them by up to `shadow` %."""
     x0, y0, x1, y1 = r
+    cover = {}
     for x in range(x0, x1):
         t, b = cn.get(x, y0), cn.get(x, y1 - 1)
         bg = [(t[c] + b[c]) // 2 for c in range(3)]
+        den = sum(255 - bg[c] for c in range(3))
         for y in range(y0, y1):
             tx, ty = x + dx, y + dy
             if not (0 <= tx < us.w and 0 <= ty < us.h):
                 continue
-            p, q = cn.get(x, y), us.get(tx, ty)
-            us.put(tx, ty, [min(255, max(0, q[c] + p[c] - bg[c])) for c in range(3)] + [q[3]])
+            p = cn.get(x, y)
+            if shadow is None:
+                q = us.get(tx, ty)
+                us.put(tx, ty, [min(255, max(0, q[c] + p[c] - bg[c])) for c in range(3)] + [q[3]])
+            else:
+                cover[(tx, ty)] = min(256, max(0, sum(p[c] - bg[c] for c in range(3)) * 256 // den)) if den > 0 else 0
+    if shadow is None:
+        return
+    for ty in range(y0 + dy - 1, y1 + dy + 4):
+        for tx in range(x0 + dx - 1, x1 + dx + 4):
+            if not (0 <= tx < us.w and 0 <= ty < us.h):
+                continue
+            sm = sum(cover.get((tx - 1 + i, ty - 1 + j), 0) for i in range(-2, 3) for j in range(-2, 3)) // 25
+            d = min(256, 2 * sm) * shadow // 100
+            a, q = cover.get((tx, ty), 0), us.get(tx, ty)
+            us.put(tx, ty, [(255 * a + (q[c] * (256 - d) // 256) * (256 - a)) // 256 for c in range(3)] + [q[3]])
 
 
 def dilate(m, w, h, r):
@@ -555,8 +574,8 @@ def read_table(path):
             cur[1].append(("unletter", tuple(map(int, w[1:5])), tuple(int(w[5][k:k + 2], 16) for k in (0, 2, 4)), None))
         elif w[0] in ("column", "row") and cur and len(w) in (7, 8):
             cur[1].append((w[0], tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), order(w, 7, path, n)))
-        elif w[0] == "letters" and cur and len(w) == 7:
-            cur[1].append(("letters", tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), None))
+        elif w[0] == "letters" and cur and len(w) in (7, 8):
+            cur[1].append(("letters", tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), int(w[7]) if len(w) == 8 else None))
         elif w[0] in ("mono", "grey") and cur and len(w) == 11:
             cur[1].append((w[0], w[1], tuple(map(int, w[2:6])), tuple(map(int, w[6:11]))))
         elif w[0] == "piece" and cur and len(w) in (9, 10):
@@ -609,7 +628,7 @@ def build(rel, us_b, cn_b, table=TABLE, load=None):
         elif kind == "letters":
             if cn is None:
                 raise ValueError(f"{rel}: `letters` needs the CN picture")
-            letters(us, cn, a, b[0], b[1])
+            letters(us, cn, a, b[0], b[1], how)
         elif kind == "base":
             # start from the patch's picture as it is (its photo stays bit for bit; only what is drawn on it changes)
             if cn is None or len(cn.data) != len(us.data) or cn.fmt != us.fmt:
