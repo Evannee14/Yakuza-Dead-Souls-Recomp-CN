@@ -650,9 +650,19 @@ impl eframe::App for App {
                             self.play();
                         }
                         ui.add_space(16.0);
-                        ui.label(RichText::new("龍が如く OF THE END").font(hero(16.0)).color(GOLD));
-                        ui.label(RichText::new("— DEAD SOULS —").font(title(26.0)).color(TEXT));
-                        ui.label(RichText::new("YAKUZA").font(title(68.0)).color(CRIMSON_HI));
+                        if i18n::zh() {
+                            // (2026-12-28, user) the Chinese edition's logo: 如龙 first, the Japanese and US titles under it
+                            // (bottom-up: the last label is the top line)
+                            ui.label(RichText::new("YAKUZA: DEAD SOULS").font(title(15.0)).color(MUTED));
+                            ui.label(RichText::new("龍が如く OF THE END").font(hero(16.0)).color(GOLD));
+                            ui.add_space(4.0);
+                            ui.label(RichText::new("— OF THE END —").font(title(26.0)).color(TEXT));
+                            ui.label(RichText::new("如龙").font(title(72.0)).color(CRIMSON_HI));
+                        } else {
+                            ui.label(RichText::new("龍が如く OF THE END").font(hero(16.0)).color(GOLD));
+                            ui.label(RichText::new("— DEAD SOULS —").font(title(26.0)).color(TEXT));
+                            ui.label(RichText::new("YAKUZA").font(title(68.0)).color(CRIMSON_HI));
+                        }
                     });
                 });
             });

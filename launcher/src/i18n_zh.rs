@@ -406,4 +406,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("龍が如く OF THE END", "龍が如く OF THE END"),
     ("— DEAD SOULS —", "— DEAD SOULS —"),
     ("YAKUZA", "YAKUZA"),
+    ("YAKUZA: DEAD SOULS", "YAKUZA: DEAD SOULS"),
+    ("— OF THE END —", "— OF THE END —"),
+    ("如龙", "如龙"),
 ];
