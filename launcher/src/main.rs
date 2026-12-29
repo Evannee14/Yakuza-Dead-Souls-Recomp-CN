@@ -864,6 +864,9 @@ fn graphics(ui: &mut egui::Ui, s: &mut Settings) {
         row(ui, "Display mode", "Fullscreen fills the whole monitor.", |ui| {
             combo(ui, "display", config::DISPLAY_MODES, &mut s.display_mode)
         });
+        row(ui, "Opening video", "The video after the SEGA logo. Skip goes straight to the title screen.", |ui| {
+            combo(ui, "intro", config::INTRO_MODES, &mut s.intro)
+        });
         row(ui, "Presentation", "How frames reach the monitor. The default avoids tearing without adding lag.", |ui| {
             combo(ui, "present", config::PRESENT_MODES, &mut s.present)
         });

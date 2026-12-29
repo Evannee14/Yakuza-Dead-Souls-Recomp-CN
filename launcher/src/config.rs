@@ -49,6 +49,11 @@ pub const PED_MODES: &[Choice] = &[
     Choice { value: "reduced", label: "Reduced" },
     Choice { value: "minimal", label: "Minimal" },
 ];
+/// The opening video after the SEGA logo (KZ_SKIP_INTRO, cellPad.c).
+pub const INTRO_MODES: &[Choice] = &[
+    Choice { value: "play", label: "Play" },
+    Choice { value: "skip", label: "Skip" },
+];
 pub const RUMBLE_MODES: &[Choice] = &[
     Choice { value: "0", label: "Off" },
     Choice { value: "1", label: "On (experimental)" },
@@ -69,6 +74,7 @@ pub const ANISO_MODES: &[Choice] = &[
 pub struct Settings {
     pub resolution: String,
     pub display_mode: String,
+    pub intro: String,
     pub present: String,
     pub aa: String,
     pub msaa: String,
@@ -86,6 +92,7 @@ impl Default for Settings {
         Settings {
             resolution: "1080p".into(),
             display_mode: "window".into(),
+            intro: "play".into(),
             present: "mailbox".into(),
             aa: "smaa".into(),
             msaa: "off".into(),
@@ -182,6 +189,7 @@ impl Settings {
         };
         pick("resolution", RESOLUTIONS, &mut s.resolution);
         pick("display_mode", DISPLAY_MODES, &mut s.display_mode);
+        pick("intro", INTRO_MODES, &mut s.intro);
         pick("present", PRESENT_MODES, &mut s.present);
         pick("aa", AA_MODES, &mut s.aa);
         pick("msaa", MSAA_MODES, &mut s.msaa);
@@ -206,12 +214,12 @@ impl Settings {
         let text = format!(
             "# Yakuza: Dead Souls PC port -- written by the launcher\n\
              [graphics]\n\
-             resolution={}\ndisplay_mode={}\npresent={}\naa={}\nmsaa={}\nshadows={}\nsharpen={:.2}\naniso={}\n\
+             resolution={}\ndisplay_mode={}\nintro={}\npresent={}\naa={}\nmsaa={}\nshadows={}\nsharpen={:.2}\naniso={}\n\
              [performance]\n\
              fps={}\npedestrians={}\n\
              [controls]\n\
              rumble={}\ninput_mode={}\n",
-            self.resolution, self.display_mode, self.present, self.aa, self.msaa, self.shadows,
+            self.resolution, self.display_mode, self.intro, self.present, self.aa, self.msaa, self.shadows,
             self.sharpen, self.aniso, self.fps, self.pedestrians, self.rumble, self.input_mode
         );
         fs::write(ini_path(root), text)?;
@@ -258,6 +266,9 @@ impl Settings {
         e.push(("DS_PORT_VERSION".into(), env!("CARGO_PKG_VERSION").into()));
         // always: run.sh and the packaged defaults now start from "reduced", so "normal" must be said
         e.push(("DS_PEDESTRIANS".into(), self.pedestrians.clone()));
+        if self.intro == "skip" {
+            e.push(("KZ_SKIP_INTRO".into(), "1".into()));
+        }
         if self.input_mode != "both" {
             e.push(("PS3_INPUT_MODE".into(), self.input_mode.clone()));
         }

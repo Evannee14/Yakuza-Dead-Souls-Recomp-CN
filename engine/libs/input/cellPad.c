@@ -2428,6 +2428,30 @@ void cellPad_host_set_mouse_captured(int on)
 #endif
 }
 
+/* (Dead Souls CN fork, from the Kenzan port) KZ_SKIP_INTRO=1: the opening video (advertise.sfd, after the
+ * SEGA logo) is skipped as a player would, with START. From the moment the game opens the video START is
+ * tapped until it opens the title music (title_def.adx), which it does as the "press start" screen comes
+ * up: no tap can reach that screen or the menu, however slow the PC. ppu_fs.cpp names every file opened. */
+static unsigned long long s_title_video_ms;   /* when the video was opened; 0 = nothing to skip */
+void cellPad_host_title_file(const char* gpath)
+{
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("KZ_SKIP_INTRO"); on = e && *e == '1'; }
+    if (!on) return;
+    if (strstr(gpath, "/advertise.sfd"))
+        __atomic_store_n(&s_title_video_ms, (unsigned long long)GetTickCount64(), __ATOMIC_RELEASE);
+    else if (strstr(gpath, "/title_def.adx") && __atomic_exchange_n(&s_title_video_ms, 0ull, __ATOMIC_ACQ_REL))
+        fprintf(stderr, "[cellPad] KZ_SKIP_INTRO: opening video skipped\n");
+}
+/* START held for this read? 100 ms of every 500, for at most 20 s. */
+static int pad_title_skip_tap(void)
+{
+    const unsigned long long t0 = __atomic_load_n(&s_title_video_ms, __ATOMIC_ACQUIRE);
+    if (!t0) return 0;
+    const unsigned long long dt = (unsigned long long)GetTickCount64() - t0;
+    return dt < 20000ull && dt % 500ull >= 400ull;
+}
+
 /* The per-port host state is final for this poll here: every source has
  * been merged (controllers, keys, mouse, PS3_PAD_FILE). Anything that must
  * hold the game's input (a menu) does it in this one function. */
@@ -2931,6 +2955,8 @@ skip_inject: ;
      * ([menu-e]: tests drive the menu with PAD_FILE / PAD_SCRIPT). */
     const int sysdlg = g_pad_overlay_open != 0 && port_no == 0;
     uint32_t sysdlg_inj = 0;
+    if (port_no == 0 && !sysdlg && pad_title_skip_tap())
+        data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] |= 0x08;   /* START: KZ_SKIP_INTRO */
 
     /* PAD_SCRIPT="<sec>:<mask>,<sec>:<mask>,..." -- press a NAMED button at a
      * given wall-clock second, each held ~250 ms. PAD_AUTOPRESS only pulses
