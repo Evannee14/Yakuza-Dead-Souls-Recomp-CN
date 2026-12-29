@@ -1,0 +1,5 @@
+# One English string shown in two places that want different Chinese. The string keeps its translation from the
+# tables; the Chinese here goes into spare room and only the listed pointers are aimed at it.
+# tools/cn_text/make_patch.py reads this file (it is not a string table: .tsv).
+# address<TAB>pointers (comma-separated)<TAB>Chinese<TAB>what
+0112f60c	01130568	普通	Normal: the result screen's difficulty (the camera option list 0112f61c keeps 美希命's 正)

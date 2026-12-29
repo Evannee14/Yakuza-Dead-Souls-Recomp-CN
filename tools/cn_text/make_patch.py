@@ -90,7 +90,10 @@ def build(eboot, tables=None):
             addr, zh = line.split("\t", 1)
             va = int(addr, 16)
             o = elf.off(va)
-            if not ((b[o - 1] == 0 or va % 4 == 0) and (is_string_start(b, o) or utf8 and 0xE0 <= b[o] <= 0xEF)):
+            # (a string of one US-font symbol: 0xBE = the result screen's percent sign, drawn as ｾ by the CN font)
+            symbol = va % 4 == 0 and b[o] in (0xBC, 0xBD, 0xBE) and b[o + 1] == 0
+            if not ((b[o - 1] == 0 or va % 4 == 0) and (is_string_start(b, o) or symbol
+                                                         or utf8 and 0xE0 <= b[o] <= 0xEF)):
                 print(f"{where}: no English string at {addr}")
                 bad += 1
                 continue
@@ -116,6 +119,7 @@ def build(eboot, tables=None):
             over += va in lines     # a later table replaces an earlier one's line
             lines[va] = (orig, zb + bytes(room + 1 - len(zb)))
     bad += keywords(elf, lines)
+    bad += splits(elf, lines)
     return lines, bad, used, over
 
 
@@ -146,34 +150,76 @@ def keywords(elf, lines):
         refs = [int(r, 16) for r in refs.split(",") if r.strip()]
         if not refs:
             continue
-        # spare room: the tail after the Chinese of another entry, lowest address first (no pointer moves there)
-        host = None
-        for hv in sorted(lines):
-            if hv in pointers:
-                continue
-            ho, hn = lines[hv]
-            if any(x in words for x in range(hv + 1, hv + len(hn))):
-                continue
-            used = len(hn.rstrip(b"\0")) + 1      # after our Chinese (and any alias already put there)
-            if len(hn) - used >= len(zh):
-                host = hv
-                break
-        if host is None:
+        target = spare(lines, pointers, words, zh)
+        if target is None:
             print(f"keywords.tsv:{n}: no spare room for {addr}")
             bad += 1
             continue
-        ho, hn = lines[host]
-        used = len(hn.rstrip(b"\0")) + 1
-        lines[host] = (ho, hn[:used] + zh + hn[used + len(zh):])
-        target = host + used
-        for r in refs:
-            ro = elf.off(r)
-            if struct.unpack_from(">I", b, ro)[0] != va:
-                print(f"keywords.tsv:{n}: {r:08x} does not point at {addr}")
-                bad += 1
-                continue
-            lines[r] = (b[ro:ro + 4], struct.pack(">I", target))
-            pointers.add(r)
+        bad += point(elf, lines, pointers, refs, va, target, f"keywords.tsv:{n}")
+    return bad
+
+
+def spare(lines, pointers, words, zh):
+    """put zh (NUL-terminated) into spare room, the tail after the Chinese of another entry, lowest address first
+    (no pointer moves there; a host whose middle something points at is not used) -> its address, or None"""
+    for hv in sorted(lines):
+        if hv in pointers:
+            continue
+        ho, hn = lines[hv]
+        if any(x in words for x in range(hv + 1, hv + len(hn))):
+            continue
+        used = len(hn.rstrip(b"\0")) + 1      # after our Chinese (and any alias already put there)
+        if len(hn) - used >= len(zh):
+            lines[hv] = (ho, hn[:used] + zh + hn[used + len(zh):])
+            return hv + used
+    return None
+
+
+def point(elf, lines, pointers, refs, va, target, where):
+    """aim the pointers refs (each must point at va) at target -> problems"""
+    bad = 0
+    for r in refs:
+        ro = elf.off(r)
+        if struct.unpack_from(">I", elf.b, ro)[0] != va:
+            print(f"{where}: {r:08x} does not point at {va:08x}")
+            bad += 1
+            continue
+        lines[r] = (elf.b[ro:ro + 4], struct.pack(">I", target))
+        pointers.add(r)
+    return bad
+
+
+SPLITS = os.path.join(MENUS, "splits.tsv")
+
+
+def splits(elf, lines):
+    """menus/splits.tsv: one English string shown in two places that want different Chinese ("Normal": the
+    camera's 正 and the difficulty 普通). The string keeps its translation from the tables; the line's Chinese
+    goes into spare room and only the listed pointers are aimed at it. Returns the problems."""
+    if not os.path.exists(SPLITS):
+        return 0
+    bad = 0
+    pointers = {r for r, (o, nb) in lines.items() if len(o) == 4 and len(nb) == 4}
+    words = set(struct.unpack_from(">%dI" % (len(elf.b) // 4), elf.b))
+    for n, line in enumerate(open(SPLITS, encoding="utf-8"), 1):
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        addr, refs, zh = line.split("\t")[:3]
+        va = int(addr, 16)
+        try:
+            zb = cnfont.enc(zh) + b"\0"
+        except KeyError as e:
+            print(f"splits.tsv:{n}: {e.args[0]}")
+            bad += 1
+            continue
+        target = spare(lines, pointers, words, zb)
+        if target is None:
+            print(f"splits.tsv:{n}: no spare room for {addr}")
+            bad += 1
+            continue
+        bad += point(elf, lines, pointers, [int(r, 16) for r in refs.split(",") if r.strip()], va, target,
+                     f"splits.tsv:{n}")
     return bad
 
 
