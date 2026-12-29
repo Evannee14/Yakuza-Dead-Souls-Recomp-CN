@@ -25,6 +25,7 @@ labels.txt, one label per block of `key value` lines, blocks separated by a blan
     blur     2.5                    blur the whole label (a flash or glow copy of a word; optional)
     px       36                     a fixed font size instead of the largest that fits (labels of one screen match)
     offset   4 -2                   move the text this many pixels right and down in its box (optional)
+    scale_y  0.93                   squeeze the text vertically (optional; fine-tunes a fixed px)
 """
 import argparse
 import os
@@ -80,9 +81,9 @@ def text_mask(spec, size_px):
         d.text((x, size_px // 2), c, font=font, fill=255)
         x += a + gap
     im = im.crop(im.getbbox())
-    sx = float(spec.get("scale_x", 1))
-    if sx != 1:
-        im = im.resize((max(1, round(im.width * sx)), im.height), Image.LANCZOS)
+    sx, sy = float(spec.get("scale_x", 1)), float(spec.get("scale_y", 1))
+    if sx != 1 or sy != 1:
+        im = im.resize((max(1, round(im.width * sx)), max(1, round(im.height * sy))), Image.LANCZOS)
     return im
 
 

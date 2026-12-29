@@ -148,19 +148,20 @@ piece  0 256 256 384  0 256 256 384 copy
 # (cut-off labels, Japanese lyric previews half shown, wrong-coloured squares): its Chinese pieces into the US sheet
 file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_select.dds
 piece  0 7 266 42  7 6 226 41                 # Select a song.
-piece  340 8 444 40  340 8 444 40 copy        # BACK
+erase  345 10 442 38  light 190 1 h            # BACK (the song list's ○ button): our 返回 on the US pill, like 确定
+over   k_bk  384 12 432 34
 piece  278 243 387 267  144 245 437 272       # Transmission complete.
 clear  8 344 155 364
 image  k_sel_best  8 344 155 364              # Highest Score
 piece  72 343 88 360  165 345 196 363         # Pts
-clear  201 346 241 363
-image  k_sel_title  201 346 241 363           # Title
-clear  251 345 384 363
-image  k_sel_best2  251 345 384 363           # Highest Score (second)
-clear  306 473 391 490
-image  k_sel_first  306 473 391 490           # First Line
-clear  306 492 387 509
-image  k_sel_prev  306 492 387 509            # Previous
+clear  199 344 243 364
+image  k_sel_title  199 344 243 364           # Title
+clear  248 344 385 364
+image  k_sel_best2  248 344 385 364           # Highest Score (second)
+clear  304 471 392 491
+image  k_sel_first  304 471 392 491           # First Line
+clear  304 491 389 511
+image  k_sel_prev  304 491 389 511            # Previous
 piece  237 420 330 443  188 417 422 442       # Simple Interjections
 piece  237 452 330 475  193 447 415 470       # Lively Interjections
 piece  216 484 311 507  201 480 296 502       # Belt Out
@@ -202,11 +203,11 @@ over   k_title  790 13 854 43                     # Title (on the cyan tab)
 erase  827 70 855 97  light 150 1
 over   k_new  827 70 855 96
 erase  792 110 1012 137  light 190 1 h
-over   k_menu  860 110 970 132
+over   k_menu  860 111 970 133
 erase  792 150 892 177  light 190 1 h
-over   k_ok  838 150 886 172                       # smaller: beside the game's own 返回 (user)
+over   k_ok  834 151 882 173                       # centred in the pill (rows 147-177) right of the ✕ icon
 erase  912 150 1012 177  light 190 1 h
-over   k_next  948 150 1008 172                     # right of the button's cross icon
+over   k_next  948 151 1008 173                     # right of the button's cross icon
 erase  115 376 170 412  light 125 2
 over   k_fin_辛  122 380 162 410                    # ★ Fin ★ → ★辛苦了★
 erase  208 376 263 412  light 125 2

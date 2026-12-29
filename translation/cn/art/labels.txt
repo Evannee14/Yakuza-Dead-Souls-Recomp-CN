@@ -194,7 +194,7 @@ weight 800
 fill #ffffff
 stroke 3 #000000
 px 36
-offset 0 2
+offset 0 1
 
 name k_requests
 size 265 60
@@ -213,6 +213,7 @@ weight 800
 fill #ffffff
 stroke 3 #000000
 px 36
+offset 0 2
 
 name k_back
 size 90 46
@@ -222,8 +223,12 @@ weight 800
 fill #ffffff
 stroke 3 #000000
 px 36
+offset 0 3
 
-# karaoke song select panel labels (user, 2026-12-28): one size, centred in each US box by the Chinese width
+# karaoke song select panel labels (user, 2026-12-29: all regenerated together, one size): the game squeezes each
+# box differently (measured on screen: 曲名 x1.63 y1.60, 歌词开头 x1.65 y1.44, 上次 x1.59 y1.53, the panel's
+# 最高分 x1.16 y1.53), so each is drawn to come out 24 px tall and unsqueezed. k_sel_best is the song list rows'
+# 最高分 (next to 分, about x2.0 both ways): plain.
 name k_sel_best
 size 147 20
 text 最高分
@@ -231,11 +236,9 @@ font NotoSansSC-VF.ttf
 weight 600
 fill #ffffff
 px 17
-# the game draws this box narrower than the others (28 px a character on screen against 35-39): widened to match
-scale_x 1.33
 
 name k_sel_title
-size 40 17
+size 44 20
 text 曲名
 font NotoSansSC-VF.ttf
 weight 600
@@ -243,28 +246,34 @@ fill #ffffff
 px 17
 
 name k_sel_best2
-size 133 18
+size 137 20
 text 最高分
 font NotoSansSC-VF.ttf
 weight 600
 fill #ffffff
-px 17
+px 18
+scale_x 1.23
+scale_y 0.93
 
 name k_sel_first
-size 85 17
+size 88 20
 text 歌词开头
 font NotoSansSC-VF.ttf
 weight 600
 fill #ffffff
-px 17
+px 18
+scale_x 0.85
+scale_y 0.93
 
 name k_sel_prev
-size 81 17
+size 85 20
 text 上次
 font NotoSansSC-VF.ttf
 weight 600
 fill #ffffff
-px 17
+px 18
+scale_x 0.88
+scale_y 0.93
 
 name k_congrats
 size 748 48
@@ -310,23 +319,39 @@ text 新
 font msyhbd.ttc
 fill #e8d800
 
+# the karaoke button-bar words (results screen and song list): one font and size (user, 2026-12-29: 确定 and
+# 返回 together, smaller)
 name k_menu
 size 110 22
 text 返回菜单
-font msyh.ttc
+font NotoSansSC-VF.ttf
+weight 500
 fill #ffffff
+px 19
 
 name k_ok
 size 48 22
 text 确定
-font msyh.ttc
+font NotoSansSC-VF.ttf
+weight 500
 fill #ffffff
+px 19
 
 name k_next
 size 60 22
 text 下一首
-font msyh.ttc
+font NotoSansSC-VF.ttf
+weight 500
 fill #ffffff
+px 19
+
+name k_bk
+size 48 22
+text 返回
+font NotoSansSC-VF.ttf
+weight 500
+fill #ffffff
+px 19
 
 name k_fin_辛
 size 40 30
