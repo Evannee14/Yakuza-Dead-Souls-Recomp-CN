@@ -214,6 +214,12 @@ def merge_par(us, jp, cn, where, stats):
             stats["taken from CN (Japanese title screen, karaoke lyrics)"] += 1
             changed = True
             continue
+        if layout_rows(full) and not art:
+            # a US layout file with a few positions of our own (translation/cn/layout.tsv)
+            us.set_body(ju, apply_layout(us.plain(ju), full), 0, 0)
+            stats["US layout with our positions (layout.tsv)"] += 1
+            changed = True
+            continue
         # a table the patch left alone still takes our own lines (table_text.tsv: battleparam.bin's HUD words)
         same = jp.bodies[jj] == cn.bodies[jc] and not any(w.lower() == full.lower() for w, *_ in tsv(TABLE_TEXT))
         if same and not art and not under:
@@ -887,6 +893,25 @@ def tsv(path):
     if not os.path.exists(path):
         return []
     return [l.rstrip("\n").split("\t") for l in open(path, encoding="utf-8") if l.strip() and not l.startswith("#")]
+
+
+LAYOUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "translation", "cn", "layout.tsv")
+
+
+def layout_rows(full):
+    """translation/cn/layout.tsv rows for one archive entry: (offset, US value, new value), floats."""
+    return [(int(o, 16), float(a), float(b)) for w, o, a, b, *_ in tsv(LAYOUT) if w.lower() == full.lower()]
+
+
+def apply_layout(data, full):
+    """The US layout file with our values at the listed offsets (big-endian floats); each US value is checked."""
+    b = bytearray(data)
+    for off, was, now in layout_rows(full):
+        have = struct.unpack_from(">f", b, off)[0]
+        if have != was:
+            raise ValueError(f"layout.tsv: {full} {off:#x} holds {have}, not the US {was}")
+        struct.pack_into(">f", b, off, now)
+    return bytes(b)
 
 
 # columns whose ASCII text the patch kept from the Japanese on purpose: the objective titles read "Chapter1-2" in

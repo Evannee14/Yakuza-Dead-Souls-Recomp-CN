@@ -1,0 +1,11 @@
+# US layout files (.csb) with a few positions of our own; tools/cn_merge.py applies them to the US file.
+# entry<TAB>offset (hex)<TAB>US value<TAB>new value<TAB>what
+# Controls screen (Options > 操作类型, pjz_option.csb): the action words are right-aligned at an x per row, set for the
+# US button names (long "directional buttons" pushed 切换武器 far left). Our picture has 方向键/左摇杆 (美希命's) at the
+# right end of their bars; both words now end the same distance before them as 瞄准 before L2 (user, 2026-12-29).
+data/2d/cse.par/pjz_option.csb	111c8	-338	-238	d-pad row (切换武器)
+data/2d/cse.par/pjz_option.csb	112b8	-338	-238	d-pad row (切换武器)
+data/2d/cse.par/pjz_option.csb	113a8	-338	-238	d-pad row (切换武器)
+data/2d/cse.par/pjz_option.csb	115a8	-267	-238	left stick row (移动)
+data/2d/cse.par/pjz_option.csb	11698	-267	-238	left stick row (移动)
+data/2d/cse.par/pjz_option.csb	11788	-267	-238	left stick row (移动)
