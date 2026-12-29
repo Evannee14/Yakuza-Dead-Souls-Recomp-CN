@@ -148,12 +148,13 @@ piece  0 256 256 384  0 256 256 384 copy
 # (cut-off labels, Japanese lyric previews half shown, wrong-coloured squares): its Chinese pieces into the US sheet
 file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_select.dds
 piece  0 7 266 42  7 6 226 41                 # Select a song.
-erase  345 10 442 38  light 190 1 h            # BACK (the song list's ○ button): our 返回 on the US pill, like 确定
-over   k_bk  384 12 432 34
+column 379 8 441 39  372 8                     # BACK (the song list's ○ button): the US pill's plain column over the word
+over   k_bk  384 13 432 35                      # our 返回, like 确定 (1 px lower: user, 2026-12-29)
 piece  278 243 387 267  144 245 437 272       # Transmission complete.
 clear  8 344 155 364
 image  k_sel_best  8 344 155 364              # Highest Score
-piece  72 343 88 360  165 345 196 363         # Pts
+clear  165 345 196 363
+image  k_sel_pts  165 345 196 363             # Pts: our 分, like 最高分 beside it (user)
 clear  199 344 243 364
 image  k_sel_title  199 344 243 364           # Title
 clear  248 344 385 364

@@ -237,6 +237,14 @@ weight 600
 fill #ffffff
 px 17
 
+name k_sel_pts
+size 31 18
+text 分
+font NotoSansSC-VF.ttf
+weight 600
+fill #ffffff
+px 17
+
 name k_sel_title
 size 44 20
 text 曲名
