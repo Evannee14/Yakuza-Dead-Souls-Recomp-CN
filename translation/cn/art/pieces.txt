@@ -295,7 +295,7 @@ column 536 8 591 34  534 8                     # Hold pill: its plain column 534
 over   kp_hold  537 9 589 33
 patch  527 39 601 74  0 -36 1 brg               # Rapid pill = the Hold pill (same shape, 36 px higher) turned pink
 column 536 44 591 70  534 8 brg                 # ... with Hold's plain column over the word
-over   kp_rapid  537 43 589 67
+over   kp_rapid  537 45 589 69                  # pill rows 42-72, centred like 长按 (rows 6-36, box 9-33)
 clear  213 485 287 508
 image  kp_original  215 487 285 506
 clear  829 468 901 510
