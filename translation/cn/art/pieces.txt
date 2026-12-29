@@ -475,6 +475,9 @@ over   kcr_yubinoyukue_2  1322 779 1896 864
 # but the US screen draws the action words right after its short names (R2, L1, △, SELECT), so they overlapped
 # (user, 2026-12-28). The US picture stays; only its three English names take the patch's Chinese.
 file: data/2d/picture.par/2d_cf_sousa_option.dds
-piece  505 250 755 298   505 250 755 298 copy   # 方向键    directional buttons
-piece  585 298 755 348   585 298 755 348 copy   # 左摇杆    left stick
-piece 1295 348 1485 398 1295 348 1485 398 copy  # 右摇杆    right stick
+piece  505 250 723 298   537 250 755 298        # 方向键    directional buttons, 32 px right: ends where the US words do (user)
+column 505 250 537 298   480 250                # the US row's light start before it
+piece  505 298 723 348   537 298 755 348        # 左摇杆    left stick, 32 px right (user)
+column 505 298 537 348   480 298                # the US row's light start before it
+piece  1320 348 1485 398 1295 348 1460 398       # 右摇杆    right stick, 25 px left: starts where the US word does (user)
+column 1460 348 1485 398  1484 348                # the US row's light end after it
