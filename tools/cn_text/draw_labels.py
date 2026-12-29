@@ -23,6 +23,8 @@ labels.txt, one label per block of `key value` lines, blocks separated by a blan
     outline  3 #ffffff              a second stroke outside the first (optional)
     align    left                   left (or right) in the box instead of centred (optional)
     blur     2.5                    blur the whole label (a flash or glow copy of a word; optional)
+    px       36                     a fixed font size instead of the largest that fits (labels of one screen match)
+    offset   4 -2                   move the text this many pixels right and down in its box (optional)
 """
 import argparse
 import os
@@ -109,6 +111,8 @@ def render(spec):
             best, lo = mid, mid + 1
         else:
             hi = mid - 1
+    if "px" in spec:
+        best = int(spec["px"])
     m = text_mask(spec, best)
     cw, ch = m.width + 2 * pad, m.height + 2 * pad
     ink = Image.new("L", (cw, ch), 0)
@@ -155,7 +159,11 @@ def render(spec):
     box = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     al = spec.get("align")
     x = 0 if al == "left" else W - out.width if al == "right" else (W - out.width) // 2
-    box.alpha_composite(out, (x, (H - out.height) // 2))
+    dx, dy = (int(v) for v in spec.get("offset", "0 0").split())
+    y = (H - out.height) // 2
+    if not (0 <= x + dx and x + dx + out.width <= W and 0 <= y + dy and y + dy + out.height <= H):
+        raise SystemExit(f"{spec['name']}: {out.width}x{out.height} at {x + dx},{y + dy} does not fit its {W}x{H} box")
+    box.alpha_composite(out, (x + dx, y + dy))
     if "blur" in spec:
         box = box.filter(ImageFilter.GaussianBlur(float(spec["blur"])))
     return box

@@ -103,8 +103,8 @@ def art_ops(full, labels):
             out.append(["glow", *a, *b])
         elif kind == "from":
             out.append(["from", a, b, how])
-        elif kind == "patch":
-            out.append(["patch", *a, *b])
+        elif kind in ("patch", "column"):
+            out.append([kind, *a, *b] + ([how] if how else []))
         elif kind in ("mono", "grey"):
             out.append([kind, a, *b, *how])
         else:

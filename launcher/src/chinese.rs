@@ -785,14 +785,37 @@ fn erase(us: &mut Dds, r: [i64; 4], light: bool, t: f64, g: i64, way: &str) {
 
 /// cover rectangle d with the untouched picture's pixels (dx, dy) away, blended in over `feather` pixels at
 /// the edges (erases a logo)
-fn patch(us: &mut Dds, orig: &mut Dds, d: [i64; 4], dx: i64, dy: i64, feather: i64) {
+fn patch(us: &mut Dds, orig: &mut Dds, d: [i64; 4], dx: i64, dy: i64, feather: i64, order: Option<&str>) {
     for y in d[1]..d[3] {
         for x in d[0]..d[2] {
             let e = (x - d[0]).min(d[2] - 1 - x).min(y - d[1]).min(d[3] - 1 - y) + 1;
             let a = if e >= feather { 255 } else { e * 255 / feather };
-            let p = orig.get((x + dx).clamp(0, us.w - 1), (y + dy).clamp(0, us.h - 1)); // kept inside
+            let p = channels(orig.get((x + dx).clamp(0, us.w - 1), (y + dy).clamp(0, us.h - 1)), order); // kept inside
             let q = us.get(x, y);
             us.put(x, y, [0, 1, 2, 3].map(|c| (p[c] * a + q[c] * (255 - a) + 127) / 255));
+        }
+    }
+}
+
+/// pixel p with its colour channels taken in `order` (e.g. "brg": red from blue, green from red, blue from green;
+/// a pink copy of a blue button), alpha kept
+fn channels(p: [i64; 4], order: Option<&str>) -> [i64; 4] {
+    match order {
+        Some(o) if o.len() == 3 => {
+            let at = |k: usize| p["rgb".find(o.as_bytes()[k] as char).unwrap_or(k)];
+            [at(0), at(1), at(2), p[3]]
+        }
+        _ => p,
+    }
+}
+
+/// fill rectangle d with one column of the untouched picture, from (sx, sy) down: a button's plain middle
+/// stretched over the word on it
+fn column(us: &mut Dds, orig: &mut Dds, d: [i64; 4], sx: i64, sy: i64, order: Option<&str>) {
+    for y in d[1]..d[3] {
+        let p = channels(orig.get(sx, sy + y - d[1]), order);
+        for x in d[0]..d[2] {
+            us.put(x, y, p);
         }
     }
 }
@@ -852,7 +875,8 @@ fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String,
                 let (kind, path, name) = (o[1].as_str().unwrap_or(""), o[2].as_str().unwrap_or(""), o[3].as_str().unwrap_or(""));
                 srcs.insert(name.to_string(), Dds::new(&load(kind, path)?).map_err(|e| format!("{path}: {e}"))?);
             }
-            "patch" => patch(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, int(&o[7])?),
+            "patch" => patch(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, int(&o[7])?, o.get(8).and_then(|v| v.as_str())),
+            "column" => column(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, o.get(7).and_then(|v| v.as_str())),
             k @ ("mono" | "grey") => {
                 let name = o[1].as_str().unwrap_or("");
                 let src = srcs.get_mut(name).ok_or_else(|| format!("art source {name} not loaded"))?;

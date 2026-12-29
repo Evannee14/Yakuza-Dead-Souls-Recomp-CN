@@ -137,18 +137,28 @@ clear  281 442 404 501
 image  k_replay  283 443 402 499
 clear  410 451 502 499
 image  k_back  411 452 501 498
+# the CN font's half-width page (16x32 cells): the patch's redrawn ASCII sat off one baseline (m n r 1 px high, u 1 px
+# low, g p y taller: "rain drops", "Get to the Top" in the song list, user 2026-12-28): the US letters (the US text's
+# own, even baseline 27) with the patch's half-width kana rows 8-11
+file: data/fontpar/font.par/hankaku.dds
+piece  0 256 256 384  0 256 256 384 copy
 # karaoke song select: the patch's sheet is in the JP layout and the US layout file read it at US positions
 # (cut-off labels, Japanese lyric previews half shown, wrong-coloured squares): its Chinese pieces into the US sheet
 file: data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_select.dds
 piece  0 7 266 42  7 6 226 41                 # Select a song.
 piece  340 8 444 40  340 8 444 40 copy        # BACK
 piece  278 243 387 267  144 245 437 272       # Transmission complete.
-piece  5 343 58 360  8 344 155 364            # Highest Score
+clear  8 344 155 364
+image  k_sel_best  8 344 155 364              # Highest Score
 piece  72 343 88 360  165 345 196 363         # Pts
-piece  119 343 152 360  201 346 241 363       # Title
-piece  269 343 322 360  251 345 384 363       # Highest Score (second)
-piece  180 343 251 360  306 473 391 490       # First Line
-piece  358 343 393 360  306 492 387 509       # Previous
+clear  201 346 241 363
+image  k_sel_title  201 346 241 363           # Title
+clear  251 345 384 363
+image  k_sel_best2  251 345 384 363           # Highest Score (second)
+clear  306 473 391 490
+image  k_sel_first  306 473 391 490           # First Line
+clear  306 492 387 509
+image  k_sel_prev  306 492 387 509            # Previous
 piece  237 420 330 443  188 417 422 442       # Simple Interjections
 piece  237 452 330 475  193 447 415 470       # Lively Interjections
 piece  216 484 311 507  201 480 296 502       # Belt Out
@@ -281,10 +291,10 @@ clear  257 336 493 397
 image  bw_12  259 338 491 395
 # karaoke play: Hold → 长按, Rapid → 连打, Original → 原调, Key → 音调
 file: data/2d/cse.par/pjz_mg_karaoke.par/2d_jm_mg_karaoke.dds
-erase  532 8 596 34  light 170 2
+column 536 8 591 34  534 8                     # Hold pill: its plain column 534 stretched over the word
 over   kp_hold  537 9 589 33
-erase  531 45 597 67  light 245 1 h
-erase  531 45 597 67  dark 125 1 h
+patch  527 39 601 74  0 -36 1 brg               # Rapid pill = the Hold pill (same shape, 36 px higher) turned pink
+column 536 44 591 70  534 8 brg                 # ... with Hold's plain column over the word
 over   kp_rapid  537 43 589 67
 clear  213 485 287 508
 image  kp_original  215 487 285 506

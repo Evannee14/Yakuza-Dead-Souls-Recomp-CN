@@ -62,13 +62,30 @@ def label_path(name):
 KARAOKE = "data/minigame/karaoke.par/"
 
 
+# the song select's lyric previews: their boxes in the US sheet, by song (the key in the lyric pictures' names)
+FIRST_SHEET = "data/2d/cse.par/pjz_mg_karaoke_window.par/2d_jm_mg_karaoke_text.dds"
+FIRST_LINE = {"kitto": (7, 261, 331, 286), "kamuro": (6, 293, 332, 318), "summer": (8, 325, 330, 350),
+              "aishu": (7, 357, 308, 381), "party": (8, 389, 308, 414), "shootingstar": (9, 421, 331, 445),
+              "haruka": (348, 261, 620, 287), "machi": (349, 293, 656, 319), "duet": (347, 325, 628, 351),
+              "rain": (347, 357, 644, 382), "get": (347, 389, 617, 415)}
+
+
 def add_karaoke(sections, folder):
     """--karaoke <folder>: the karaoke minigame's lyric pictures in Chinese, one <picture>.png (512x64, drawn by
     _scratch/karaoke/minigame_art.py from the player's sheet of official lyrics) per lyric entry of karaoke.par
-    (2d_*_ok_<song>NN.dds). Kept outside git like the cutscene lyrics; each becomes an art section that replaces
-    the US picture. Returns the number of pictures."""
+    (2d_*_ok_<song>NN.dds), and first_<song>.png for the song list's lyric previews (FIRST_LINE). Kept outside git
+    like the cutscene lyrics; each becomes an art section that replaces the US picture. Returns the number of
+    pictures."""
     n = 0
     for f in sorted(os.listdir(folder)):
+        name = f[:-4].lower()
+        if f.lower().endswith(".png") and name[6:] in FIRST_LINE and name.startswith("first_"):
+            # the song list's lyric preview (first line of each song), drawn by _scratch/karaoke/first_art.py
+            EXTRA_LABELS[name] = os.path.join(folder, f)
+            r = FIRST_LINE[name[6:]]
+            sections.append((FIRST_SHEET, [("clear", r, None, None), ("image", name, r, None)]))
+            n += 1
+            continue
         if not f.lower().endswith(".png") or "_ok_" not in f.lower():
             continue
         name = f[:-4].lower()
@@ -359,16 +376,31 @@ def image(us, name, d, keep=False):
                 us.put(x0 + i, y0 + j, p)
 
 
-def patch(us, orig, d, dx, dy, feather):
+def channels(p, order):
+    """pixel p with its colour channels taken in `order` (e.g. "brg": red from blue, green from red, blue from
+    green; a pink copy of a blue button), alpha kept"""
+    return p if not order else [p["rgb".index(order[0])], p["rgb".index(order[1])], p["rgb".index(order[2])], p[3]]
+
+
+def patch(us, orig, d, dx, dy, feather, order=None):
     """Cover rectangle d with the untouched picture's pixels (dx, dy) away (grunge from beside the logo),
-    blended in over `feather` pixels at the edges so no seam shows."""
+    blended in over `feather` pixels at the edges so no seam shows; `order` recolours them (see channels)."""
     for y in range(d[1], d[3]):
         for x in range(d[0], d[2]):
             e = min(x - d[0], d[2] - 1 - x, y - d[1], d[3] - 1 - y) + 1
             a = 255 if e >= feather else e * 255 // feather
-            p = orig.get(min(max(x + dx, 0), us.w - 1), min(max(y + dy, 0), us.h - 1))   # kept inside
+            p = channels(orig.get(min(max(x + dx, 0), us.w - 1), min(max(y + dy, 0), us.h - 1)), order)   # kept inside
             q = us.get(x, y)
             us.put(x, y, [(p[c] * a + q[c] * (255 - a) + 127) // 255 for c in range(4)])
+
+
+def column(us, orig, d, sx, sy, order=None):
+    """Fill rectangle d with one column of the untouched picture, from (sx, sy) down: a button's plain middle
+    stretched over the word on it (its gradient runs top to bottom)."""
+    for y in range(d[1], d[3]):
+        p = channels(orig.get(sx, sy + y - d[1]), order)
+        for x in range(d[0], d[2]):
+            us.put(x, y, list(p))
 
 
 def mono(us, src, s, d, tone, rgb=False):
@@ -388,6 +420,15 @@ def mono(us, src, s, d, tone, rgb=False):
                 if rgb:
                     q[3] = 255
                 us.put(x, y, q)
+
+
+def order(w, at, path, n):
+    """an optional channel order word (patch, column)"""
+    if len(w) <= at:
+        return None
+    if sorted(w[at]) != ["b", "g", "r"]:
+        raise ValueError(f"{path}:{n}: bad channel order {w[at]!r}")
+    return w[at]
 
 
 def read_table(path):
@@ -411,8 +452,10 @@ def read_table(path):
             cur[1].append(("glow", tuple(map(int, w[1:5])), tuple(map(int, w[5:9])), None))
         elif w[0] == "from" and cur and len(w) == 5 and w[1] in ("us", "cn") and w[3] == "as":
             cur[1].append(("from", w[1], w[2], w[4]))
-        elif w[0] == "patch" and cur and len(w) == 8:
-            cur[1].append(("patch", tuple(map(int, w[1:5])), tuple(map(int, w[5:8])), None))
+        elif w[0] == "patch" and cur and len(w) in (8, 9):
+            cur[1].append(("patch", tuple(map(int, w[1:5])), tuple(map(int, w[5:8])), order(w, 8, path, n)))
+        elif w[0] == "column" and cur and len(w) in (7, 8):
+            cur[1].append(("column", tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), order(w, 7, path, n)))
         elif w[0] in ("mono", "grey") and cur and len(w) == 11:
             cur[1].append((w[0], w[1], tuple(map(int, w[2:6])), tuple(map(int, w[6:11]))))
         elif w[0] == "piece" and cur and len(w) in (9, 10):
@@ -457,7 +500,9 @@ def build(rel, us_b, cn_b, table=TABLE, load=None):
                 raise ValueError(f"{rel}: a `from` line needs the other files")
             srcs[how] = Dds(load(a, b))
         elif kind == "patch":
-            patch(us, orig, a, b[0], b[1], b[2])
+            patch(us, orig, a, b[0], b[1], b[2], how)
+        elif kind == "column":
+            column(us, orig, a, b[0], b[1], how)
         elif kind in ("mono", "grey"):
             mono(us, srcs[a], b, how[0:4], how[4], kind == "grey")
         elif kind == "clear":

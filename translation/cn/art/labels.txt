@@ -157,61 +157,111 @@ glow 2 #ffffff 1.5
 blur 1.1
 
 # ---- karaoke: menu words (white, black edge), the result screen ----
+# (2026-12-28, user: one look) one face, weight and size, centred in each box
 name k_sing
 size 140 82
 text 唱歌
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
-align left
+px 56
 
 name k_top
 size 88 50
 text 前
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
+px 36
 align right
 
 name k_scores
 size 200 56
 text 评分
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
-align left
+px 36
 
 name k_rules
 size 112 52
 text 规则
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
-align left
+px 36
 
 name k_requests
 size 265 60
 text 点歌
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
-align left
+px 36
 
 name k_replay
 size 119 56
 text 回放
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
-align left
+px 36
 
 name k_back
 size 90 46
 text 返回
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
 stroke 3 #000000
-align left
+px 36
+
+# karaoke song select panel labels (user, 2026-12-28): one size, centred in each US box by the Chinese width
+name k_sel_best
+size 147 20
+text 最高分
+font NotoSansSC-VF.ttf
+weight 600
+fill #ffffff
+px 17
+
+name k_sel_title
+size 40 17
+text 曲名
+font NotoSansSC-VF.ttf
+weight 600
+fill #ffffff
+px 17
+
+name k_sel_best2
+size 133 18
+text 最高分
+font NotoSansSC-VF.ttf
+weight 600
+fill #ffffff
+px 17
+
+name k_sel_first
+size 85 17
+text 歌词开头
+font NotoSansSC-VF.ttf
+weight 600
+fill #ffffff
+px 17
+
+name k_sel_prev
+size 81 17
+text 上次
+font NotoSansSC-VF.ttf
+weight 600
+fill #ffffff
+px 17
 
 name k_congrats
 size 748 48
@@ -569,16 +619,20 @@ scale_x 0.9
 name kp_hold
 size 52 24
 text 长按
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
-stroke 1 #1a5a90
+stroke 2 #1a5a90
+px 19
 
 name kp_rapid
 size 52 24
 text 连打
-font msyhbd.ttc
+font NotoSansSC-VF.ttf
+weight 800
 fill #ffffff
-stroke 1 #901a5a
+stroke 2 #901a5a
+px 19
 
 name kp_original
 size 70 19
