@@ -397,3 +397,25 @@ grey   sub      64 53 456 459  447 17 507 80  156
 grey   ruby     11 4 241 54  456 83 504 93  156
 grey   ryu      53 18 466 495  374 4 478 124  156
 grey   tm       4 2 60 31  484 113 493 117  156
+# karaoke song title cards: the patch's card (JP credits, as the official Chinese cards keep them) with its title
+# rubbed out against the US card (same photo) and the official Chinese title drawn; 神室纯恋歌: only 純 changes
+file: data/minigame/karaoke.par/artwork_back_kamurojunrenka.dds
+base   cn
+unletter  672 222 880 410  9c0c84
+over   kc_junrenka  672 222 880 410
+file: data/minigame/karaoke.par/artwork_back_kitto.dds
+base   cn
+unletter  190 245 1725 405  cc246c
+over   kc_kitto  199 240 1904 410
+file: data/minigame/karaoke.par/artwork_back_otome_my_life.dds
+base   cn
+unletter  150 220 1340 410  9c0c54
+over   kc_otome  158 220 1700 410
+file: data/minigame/karaoke.par/artwork_back_sataday_night.dds
+base   cn
+unletter  228 247 1884 400  b40c3c
+over   kc_sataday  236 240 1960 405
+file: data/minigame/karaoke.par/artwork_back_yubinoyukue.dds
+base   cn
+unletter  293 204 1022 408  2454b4
+over   kc_yubino  301 204 1400 408

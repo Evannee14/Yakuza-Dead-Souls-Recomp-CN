@@ -657,3 +657,56 @@ font msyhbd.ttc
 fill #ffffff #b8f4ff
 stroke 2 #000000
 spacing 4
+
+# ---- karaoke song title cards (karaoke.par artwork_back_*.dds): the official Chinese titles (Yakuza 3 CN card
+# for 指尖的去向), white with the card's own outline colour, over the patch's card; credits stay as the JP cards
+# (the official CN cards keep them so)
+
+name kc_junrenka
+size 208 188
+text 纯
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 6 #9c0c84
+px 155
+
+name kc_kitto
+size 1705 170
+text 一定要Change Myself
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 6 #cc246c
+px 135
+align left
+
+name kc_otome
+size 1542 190
+text 少女色My Life
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 6 #9c0c54
+px 155
+align left
+
+name kc_sataday
+size 1724 165
+text Saturday Night☆Lover
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 6 #b40c3c
+px 130
+align left
+
+name kc_yubino
+size 1099 204
+text 指尖的去向
+font NotoSansSC-VF.ttf
+weight 700
+fill #ffffff
+stroke 6 #2454b4
+px 165
+align left

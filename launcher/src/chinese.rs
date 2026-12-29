@@ -820,6 +820,96 @@ fn column(us: &mut Dds, orig: &mut Dds, d: [i64; 4], sx: i64, sy: i64, order: Op
     }
 }
 
+/// boolean grid m (h rows of w) grown by r in every direction (a square)
+fn dilate(m: &[Vec<bool>], w: usize, h: usize, r: usize) -> Vec<Vec<bool>> {
+    let mut out = vec![vec![false; w]; h];
+    for y in 0..h {
+        let mut ps = vec![0usize; w + 1];
+        for x in 0..w {
+            ps[x + 1] = ps[x] + m[y][x] as usize;
+        }
+        for x in 0..w {
+            out[y][x] = ps[(x + r + 1).min(w)] > ps[x.saturating_sub(r)];
+        }
+    }
+    let mut res = vec![vec![false; w]; h];
+    for x in 0..w {
+        let mut ps = vec![0usize; h + 1];
+        for y in 0..h {
+            ps[y + 1] = ps[y] + out[y][x] as usize;
+        }
+        for y in 0..h {
+            res[y][x] = ps[(y + r + 1).min(h)] > ps[y.saturating_sub(r)];
+        }
+    }
+    res
+}
+
+/// erase the lettering of the current picture (the patch's card, after `base cn`) in rectangle d using the
+/// untouched US picture (the same photo under other lettering); see tools/cn_art.py unletter (same steps)
+fn unletter(us: &mut Dds, orig: &mut Dds, d: [i64; 4], col: [i64; 3]) {
+    let (w, h) = ((d[2] - d[0]) as usize, (d[3] - d[1]) as usize);
+    let mut cur: Vec<Vec<Px>> = (0..h).map(|j| (0..w).map(|i| us.get(d[0] + i as i64, d[1] + j as i64)).collect()).collect();
+    let rf: Vec<Vec<Px>> = (0..h).map(|j| (0..w).map(|i| orig.get(d[0] + i as i64, d[1] + j as i64)).collect()).collect();
+    let letter = |p: &Px| {
+        let (lo, hi) = (p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2]));
+        (lo >= 235 && hi - lo < 28) || (0..3).map(|k| (p[k] - col[k]).abs()).max().unwrap() < 55
+    };
+    let diff: Vec<Vec<bool>> = (0..h).map(|j| (0..w).map(|i| (0..3).map(|k| (cur[j][i][k] - rf[j][i][k]).abs()).max().unwrap() > 40).collect()).collect();
+    let near = dilate(&diff, w, h, 4);
+    let lc: Vec<Vec<bool>> = (0..h).map(|j| (0..w).map(|i| near[j][i] && letter(&cur[j][i])).collect()).collect();
+    let lu: Vec<Vec<bool>> = (0..h).map(|j| (0..w).map(|i| near[j][i] && letter(&rf[j][i])).collect()).collect();
+    let (ours, theirs) = (dilate(&lc, w, h, 2), dilate(&lu, w, h, 2));
+    let mut known = vec![vec![true; w]; h];
+    let mut holes = Vec::new();
+    for j in 0..h {
+        for i in 0..w {
+            if ours[j][i] {
+                if theirs[j][i] {
+                    known[j][i] = false;
+                    holes.push((i, j));
+                } else {
+                    cur[j][i] = rf[j][i];
+                }
+            }
+        }
+    }
+    while !holes.is_empty() {
+        let mut new = Vec::new();
+        for &(i, j) in &holes {
+            let (mut acc, mut n) = ([0i64; 4], 0i64);
+            for jj in j.saturating_sub(2)..(j + 3).min(h) {
+                for ii in i.saturating_sub(2)..(i + 3).min(w) {
+                    if known[jj][ii] {
+                        for k in 0..4 {
+                            acc[k] += cur[jj][ii][k];
+                        }
+                        n += 1;
+                    }
+                }
+            }
+            if n > 0 {
+                new.push((i, j, acc.map(|a| (a + n / 2) / n)));
+            }
+        }
+        if new.is_empty() {
+            break;
+        }
+        for (i, j, p) in new {
+            cur[j][i] = p;
+            known[j][i] = true;
+        }
+        holes.retain(|&(i, j)| !known[j][i]);
+    }
+    for j in 0..h {
+        for i in 0..w {
+            if ours[j][i] {
+                us.put(d[0] + i as i64, d[1] + j as i64, cur[j][i]);
+            }
+        }
+    }
+}
+
 /// src's rectangle s resampled to d and drawn in grey (brightest channel * tone / 255) into the green
 /// channel, all the loading pictures use
 fn mono(us: &mut Dds, src: &mut Dds, s: [i64; 4], d: [i64; 4], tone: i64, rgb: bool) {
@@ -876,6 +966,19 @@ fn art(us_b: &[u8], cn_b: Option<&[u8]>, ops: &[Value], labels: &HashMap<String,
                 srcs.insert(name.to_string(), Dds::new(&load(kind, path)?).map_err(|e| format!("{path}: {e}"))?);
             }
             "patch" => patch(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, int(&o[7])?, o.get(8).and_then(|v| v.as_str())),
+            "base" => {
+                // start from the patch's picture as it is (its photo stays bit for bit)
+                let c = cn.as_ref().ok_or("`base cn` needs the CN texture")?;
+                if c.data.len() != us.data.len() || c.fmt != us.fmt {
+                    return Err("`base cn` needs a CN picture of the same size and format".into());
+                }
+                us = Dds::new(&c.data)?;
+            }
+            "unletter" => {
+                let hex = o[5].as_str().filter(|h| h.len() == 6).ok_or("bad unletter colour")?;
+                let col = [0, 2, 4].map(|k| i64::from_str_radix(&hex[k..k + 2], 16).unwrap_or(0));
+                unletter(&mut us, &mut orig, rect(o, 1)?, col);
+            }
             "column" => column(&mut us, &mut orig, rect(o, 1)?, int(&o[5])?, int(&o[6])?, o.get(7).and_then(|v| v.as_str())),
             k @ ("mono" | "grey") => {
                 let name = o[1].as_str().unwrap_or("");

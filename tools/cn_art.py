@@ -403,6 +403,76 @@ def column(us, orig, d, sx, sy, order=None):
             us.put(x, y, list(p))
 
 
+def dilate(m, w, h, r):
+    """boolean grid m (rows of w) grown by r in every direction (a square)"""
+    out = []
+    for row in m:                          # across, by prefix sums
+        ps = [0]
+        for v in row:
+            ps.append(ps[-1] + v)
+        out.append([ps[min(w, x + r + 1)] > ps[max(0, x - r)] for x in range(w)])
+    res = [[False] * w for _ in range(h)]
+    for x in range(w):                     # then down
+        ps = [0]
+        for y in range(h):
+            ps.append(ps[-1] + out[y][x])
+        for y in range(h):
+            res[y][x] = ps[min(h, y + r + 1)] > ps[max(0, y - r)]
+    return res
+
+
+def unletter(us, orig, d, col):
+    """Erase the lettering of the current picture (the patch's card, after `base cn`) in rectangle d using the
+    untouched US picture (the same photo under other lettering). Letters are white or the outline colour `col`;
+    where the two differ, a letter pixel of ours takes the US pixel unless the US has a letter there too; those
+    holes are filled from around, ring by ring (5x5 average of the pixels already known)."""
+    x0, y0, x1, y1 = d
+    w, h = x1 - x0, y1 - y0
+    cur = [[us.get(x0 + i, y0 + j) for i in range(w)] for j in range(h)]
+    ref = [[orig.get(x0 + i, y0 + j) for i in range(w)] for j in range(h)]
+
+    def letter(p):
+        lo, hi = min(p[:3]), max(p[:3])
+        return (lo >= 235 and hi - lo < 28) or max(abs(p[k] - col[k]) for k in range(3)) < 55
+
+    diff = [[max(abs(cur[j][i][k] - ref[j][i][k]) for k in range(3)) > 40 for i in range(w)] for j in range(h)]
+    near = dilate(diff, w, h, 4)
+    ours = dilate([[near[j][i] and letter(cur[j][i]) for i in range(w)] for j in range(h)], w, h, 2)
+    theirs = dilate([[near[j][i] and letter(ref[j][i]) for i in range(w)] for j in range(h)], w, h, 2)
+    known = [[True] * w for _ in range(h)]
+    holes = []
+    for j in range(h):
+        for i in range(w):
+            if ours[j][i]:
+                if theirs[j][i]:
+                    known[j][i] = False
+                    holes.append((i, j))
+                else:
+                    cur[j][i] = list(ref[j][i])
+    while holes:
+        new = []
+        for i, j in holes:
+            acc, n = [0, 0, 0, 0], 0
+            for jj in range(max(0, j - 2), min(h, j + 3)):
+                for ii in range(max(0, i - 2), min(w, i + 3)):
+                    if known[jj][ii]:
+                        q = cur[jj][ii]
+                        acc = [acc[k] + q[k] for k in range(4)]
+                        n += 1
+            if n:
+                new.append((i, j, [(acc[k] + n // 2) // n for k in range(4)]))
+        if not new:
+            break
+        for i, j, p in new:
+            cur[j][i] = p
+            known[j][i] = True
+        holes = [(i, j) for i, j in holes if not known[j][i]]
+    for j in range(h):
+        for i in range(w):
+            if ours[j][i]:
+                us.put(x0 + i, y0 + j, cur[j][i])
+
+
 def mono(us, src, s, d, tone, rgb=False):
     """src's rectangle s resampled to d and drawn in grey (its brightness times tone/255) into the green
     channel, which is all the loading pictures use (the game shows them grey)."""
@@ -454,6 +524,10 @@ def read_table(path):
             cur[1].append(("from", w[1], w[2], w[4]))
         elif w[0] == "patch" and cur and len(w) in (8, 9):
             cur[1].append(("patch", tuple(map(int, w[1:5])), tuple(map(int, w[5:8])), order(w, 8, path, n)))
+        elif w[0] == "base" and cur and len(w) == 2 and w[1] == "cn":
+            cur[1].append(("base", None, None, None))
+        elif w[0] == "unletter" and cur and len(w) == 6 and len(w[5]) == 6:
+            cur[1].append(("unletter", tuple(map(int, w[1:5])), tuple(int(w[5][k:k + 2], 16) for k in (0, 2, 4)), None))
         elif w[0] == "column" and cur and len(w) in (7, 8):
             cur[1].append(("column", tuple(map(int, w[1:5])), tuple(map(int, w[5:7])), order(w, 7, path, n)))
         elif w[0] in ("mono", "grey") and cur and len(w) == 11:
@@ -503,6 +577,14 @@ def build(rel, us_b, cn_b, table=TABLE, load=None):
             patch(us, orig, a, b[0], b[1], b[2], how)
         elif kind == "column":
             column(us, orig, a, b[0], b[1], how)
+        elif kind == "base":
+            # start from the patch's picture as it is (its photo stays bit for bit; only what is drawn on it changes)
+            if cn is None or len(cn.data) != len(us.data) or cn.fmt != us.fmt:
+                raise ValueError(f"{rel}: `base cn` needs a CN picture of the same size and format")
+            us = Dds(bytes(cn.data))
+            us.dirty = set()
+        elif kind == "unletter":
+            unletter(us, orig, a, b)
         elif kind in ("mono", "grey"):
             mono(us, srcs[a], b, how[0:4], how[4], kind == "grey")
         elif kind == "clear":
