@@ -4,3 +4,32 @@
 #	skips pages 999a 9b9c 9d9e e9ea edee (a Japanese memory saving), which 美希命's Chinese uses (很 力 我 长 ... drew ?);
 #	the regular loader is the same code loading all 21 (with the phone font's own files). 美希命's patch does the same
 #	in code (JP 0x754D8 blt -> b; US 0x71590).
+# The line under the part and chapter cards (Part I: Shun Akiyama, Part I Chapter 1: Outbreak ... Part IV: End): the
+#	US added it for players who cannot read the cards' kanji; the cards are Chinese here, so it repeated them (user,
+#	2026-12-28). The cards' table (0112552c, 26 entries) points those entries at an empty string (01125598, a zero word
+#	after the table's count); the finale entries stay. Tested: the chapter card draws no line; the 回想 list has its own
+#	table (011255c8) and the save files write "Chapter1-3" from their own format.
+0112552c	01125240	01125598	card line
+01125530	01125258	01125598	card line
+01125534	01125278	01125598	card line
+01125538	01125298	01125598	card line
+0112553c	011252b8	01125598	card line
+01125540	011252d8	01125598	card line
+01125544	011252e8	01125598	card line
+01125548	01125300	01125598	card line
+0112554c	01125320	01125598	card line
+01125550	01125340	01125598	card line
+01125554	01125360	01125598	card line
+01125558	01125380	01125598	card line
+0112555c	01125390	01125598	card line
+01125560	011253a8	01125598	card line
+01125564	011253d0	01125598	card line
+01125568	011253f0	01125598	card line
+0112556c	01125418	01125598	card line
+01125570	01125448	01125598	card line
+01125574	01125458	01125598	card line
+01125578	01125470	01125598	card line
+0112557c	01125490	01125598	card line
+01125580	011254b0	01125598	card line
+01125584	011254d8	01125598	card line
+01125588	01125500	01125598	card line
