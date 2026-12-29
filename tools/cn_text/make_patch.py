@@ -120,6 +120,7 @@ def build(eboot, tables=None):
             lines[va] = (orig, zb + bytes(room + 1 - len(zb)))
     bad += keywords(elf, lines)
     bad += splits(elf, lines)
+    bad += words(elf, lines)
     return lines, bad, used, over
 
 
@@ -220,6 +221,30 @@ def splits(elf, lines):
             continue
         bad += point(elf, lines, pointers, [int(r, 16) for r in refs.split(",") if r.strip()], va, target,
                      f"splits.tsv:{n}")
+    return bad
+
+
+WORDS = os.path.join(MENUS, "words.tsv")
+
+
+def words(elf, lines):
+    """menus/words.tsv: single data words the Chinese edition changes (not text): address, the US word, the new
+    word. The game's code is recompiled, so only data can change (a class table's entry, ...). Returns the
+    problems."""
+    if not os.path.exists(WORDS):
+        return 0
+    bad = 0
+    for n, line in enumerate(open(WORDS, encoding="utf-8"), 1):
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        addr, old, new = line.split("\t")[:3]
+        va, o = int(addr, 16), elf.off(int(addr, 16))
+        if elf.b[o:o + 4] != bytes.fromhex(old) or va in lines:
+            print(f"words.tsv:{n}: {addr} is not {old} in this program (or another table changes it)")
+            bad += 1
+            continue
+        lines[va] = (bytes.fromhex(old), bytes.fromhex(new))
     return bad
 
 
