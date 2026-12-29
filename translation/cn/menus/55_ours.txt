@@ -1,0 +1,3 @@
+# addr<TAB>Chinese: our wording over a line of 50_cnpatch.txt (user's choice; loaded after it, so it wins).
+01124d90	记录
+0112f60c	正常
