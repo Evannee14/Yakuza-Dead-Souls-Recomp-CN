@@ -120,12 +120,11 @@ BLUS30826 saves; RPCS3 saves can be copied in).*
   *Pachinko freezes: choosing to play at the pachinko parlour freezes the game, in upstream's English build too
   (an upstream issue, reported). Don't choose to play; if it froze, close the game and load your last save. The
   parlour substory itself can be finished normally.*
-- 卡拉OK 歌词：卡拉OK 小游戏的歌词与歌曲标题画面使用日版原版（日文；美版为罗马音和英文）。卡拉OK 过场动画中的歌词字幕为中文，
-  采用后续作品官方中文版的歌词与歌名（个别字因字库缺字略作替换）；“指尖的去向”暂为我们的译名。<br>
-  *Karaoke lyrics: the karaoke minigame shows the Japanese release's lyrics and song title cards (Japanese; the US
-  release has romaji and English). The lyric subtitles in the karaoke cutscenes are in Chinese, using the official
-  Chinese lyrics and song titles from later games (a few characters swapped for ones the font has); 指尖的去向 is still
-  our own title.*
+- 卡拉OK 歌词：卡拉OK 小游戏和过场动画的歌词、歌曲标题画面均为中文，采用后续作品官方中文版的歌词与歌名（个别字因字库缺字略作替换，
+  之后补字后恢复）。<br>
+  *Karaoke lyrics: the lyrics in the karaoke minigame and cutscenes and the song title cards are in Chinese, using the
+  official Chinese lyrics and song titles from later games (a few characters swapped for ones the font has, until the
+  missing ones are added).*
 
 遇到问题请 [提交 issue](../../issues)，并附上日志 `work/logs/last_run_err.txt`（启动器“日志”页可查看）。
 
